@@ -75,3 +75,4 @@ which is how two phones (iPhone + Android) are combined.
   (species 📷 now shows the Take photo / Gallery menu on iPhone too). Unsaved entry auto-saved as settings `draft` (text, place, species, photos, voice,
   time) on every change + when the app goes to background; restored on next open; cleared on Save/Cancel. Cancel on a new entry with content asks first.
   If camera permission is blocked → toast, then 📷 Camera opens the phone camera (draft saved first).
+- 2026-11-29 (v1.8.1): pinching on the in-app camera zoomed the whole page. Now pinch zooms the camera (hardware zoom via applyConstraints where the phone offers it, else digital centre-crop on capture, preview scaled), 1×/2×/5× buttons, zoom label; page zoom blocked (.cam touch-action:none, touchmove preventDefault, iOS gesture* preventDefault, viewport maximum-scale=1).

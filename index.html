@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
   <title>Field Journal</title>
   <meta name="theme-color" content="#14211f">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -242,6 +242,10 @@
       <button class="cam-round" id="camClose" aria-label="Close camera">✕</button>
       <span class="cam-title"><b id="camTitle">Photo</b><span id="camCount"></span></span>
       <button class="cam-round" id="camFlip" aria-label="Switch camera">⟲</button>
+    </div>
+    <div class="cam-zoom">
+      <span class="cam-zlabel" id="camZoomLabel">1×</span>
+      <div class="cam-zooms" id="camZooms"><button data-z="1">1×</button><button data-z="2">2×</button><button data-z="5">5×</button></div>
     </div>
     <div class="cam-bottom">
       <div class="cam-thumb" id="camThumb"></div>

@@ -454,8 +454,8 @@ img[src=""] { visibility: hidden; }
 
 /* in-app camera */
 html.cam-open, html.cam-open body { overflow: hidden; }
-.cam { position: fixed; inset: 0; z-index: 50; background: #000; color: #fff; }
-.cam video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
+.cam { position: fixed; inset: 0; z-index: 50; background: #000; color: #fff; touch-action: none; overflow: hidden; -webkit-user-select: none; user-select: none; }
+.cam video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; transform-origin: center; }
 .cam video.mirror { transform: scaleX(-1); }
 .cam-flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
 .cam-flash.go { animation: camflash .25s ease-out; }
@@ -474,3 +474,9 @@ html.cam-open, html.cam-open body { overflow: hidden; }
 .cam-done { min-width: 64px; height: 44px; border-radius: 22px; border: 0; background: var(--accent); color: #fff; font: 700 15px -apple-system, sans-serif; padding: 0 16px; }
 .cam-done[hidden] { display: block !important; visibility: hidden; }
 .cam-sys { position: absolute; left: 0; right: 0; bottom: calc(14px + var(--safe-b)); background: none; border: 0; color: rgba(255,255,255,.75); font: 13px -apple-system, sans-serif; text-decoration: underline; }
+.cam-zoom { position: absolute; left: 0; right: 0; bottom: calc(160px + var(--safe-b)); display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
+.cam-zlabel { font: 700 13px -apple-system, sans-serif; background: rgba(0,0,0,.45); padding: 3px 10px; border-radius: 999px; opacity: 0; transition: opacity .2s; }
+.cam-zlabel.on { opacity: 1; }
+.cam-zooms { display: flex; gap: 10px; background: rgba(0,0,0,.4); padding: 5px; border-radius: 999px; pointer-events: auto; }
+.cam-zooms button { width: 42px; height: 42px; border-radius: 50%; border: 0; background: rgba(255,255,255,.14); color: #fff; font: 700 13px -apple-system, sans-serif; }
+.cam-zooms button.on { background: #fff; color: #000; }
