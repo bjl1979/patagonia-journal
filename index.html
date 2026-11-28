@@ -164,7 +164,7 @@
 
       <div id="photoStrip" class="strip"></div>
       <div class="row">
-        <label class="btn small" for="cameraInput">📷 Camera</label>
+        <button class="btn small" id="camBtn" type="button">📷 Camera</button>
         <input type="file" id="cameraInput" accept="image/*" capture="environment" hidden>
         <label class="btn small" for="galleryInput">🖼 From gallery</label>
         <input type="file" id="galleryInput" accept="image/*" multiple hidden>
@@ -234,6 +234,23 @@
     </div>
   </div>
 
+  <!-- In-app camera -->
+  <div class="cam" id="cam" hidden role="dialog" aria-label="Camera">
+    <video id="camVideo" playsinline muted autoplay></video>
+    <div class="cam-flash" id="camFlash"></div>
+    <div class="cam-top">
+      <button class="cam-round" id="camClose" aria-label="Close camera">✕</button>
+      <span class="cam-title"><b id="camTitle">Photo</b><span id="camCount"></span></span>
+      <button class="cam-round" id="camFlip" aria-label="Switch camera">⟲</button>
+    </div>
+    <div class="cam-bottom">
+      <div class="cam-thumb" id="camThumb"></div>
+      <button class="cam-shutter" id="camShutter" aria-label="Take photo"><span></span></button>
+      <button class="cam-done" id="camDone" hidden>Done</button>
+    </div>
+    <button class="cam-sys" id="camSystem">Use the phone's camera app instead</button>
+  </div>
+
   <div class="viewer" id="viewer" hidden></div>
   <div class="toast" id="toast" hidden></div>
 
@@ -244,6 +261,7 @@
   <script src="sync.js"></script>
   <script src="weather.js"></script>
   <script src="plans.js"></script>
+  <script src="camera.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

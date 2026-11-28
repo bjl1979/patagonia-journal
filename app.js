@@ -1,5 +1,5 @@
 // Field Journal — offline travel diary. Phase 1: capture. Phase 2 (later): book builder.
-const APP_VERSION = '1.7.0';
+const APP_VERSION = '1.8.0';
 const SPECIES = [
   'Puma', 'Guanaco', 'Andean Condor', "Darwin's Rhea (Ñandú)", 'Huemul', 'Culpeo Fox',
   'South American Grey Fox', 'Patagonian Hog-nosed Skunk', 'Pichi (Armadillo)', 'Magellanic Penguin',
@@ -86,9 +86,11 @@ async function boot() {
   wireCloud();
   wireInstall();
   Plans.wire();
+  Cam.wire(useSystemCamera);
   await WX.loadDays();
   await renderAll();
   Sync.init(() => { renderAll(); setTimeout(() => updateWeather(), 1500); });
+  restoreDraft();
   $('#gearBtn').addEventListener('click', () => showView('settings'));
   setTimeout(() => updateWeather(), 3000);
   addEventListener('online', () => setTimeout(() => updateWeather(), 2000));
@@ -696,18 +698,28 @@ function wireViewer() {
 
 // ---------------- editor ----------------
 function wireEditor() {
-  $('#cancelBtn').addEventListener('click', closeEditor);
+  $('#cancelBtn').addEventListener('click', () => {
+    if (editor?.isNew && (($('#textInput').value || '').trim() || editor.added.length || editor.entry.species.length)
+        && !confirm('Discard this entry? Its text, photos and voice notes will not be saved.')) return;
+    closeEditor();
+  });
   $('#sheetBackdrop').addEventListener('click', closeEditor);
   $('#saveBtn').addEventListener('click', saveEditor);
   $('#saveBtn2').addEventListener('click', saveEditor);
   $('#deleteBtn').addEventListener('click', deleteEntry);
   $('#cameraInput').addEventListener('change', (e) => addPhotos(e.target.files, e.target));
+  $('#camBtn').addEventListener('click', () => openEntryCamera(true));
+  $('#textInput').addEventListener('input', saveDraftSoon);
+  $('#placeInput').addEventListener('input', saveDraftSoon);
+  // if the phone puts the app in the background, keep what's been entered so far
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && editor) saveDraftNow(); });
+  addEventListener('pagehide', () => { if (editor) saveDraftNow(); });
   $('#galleryInput').addEventListener('change', (e) => addPhotos(e.target.files, e.target));
   for (const id of ['#speciesPhotoInput', '#speciesCameraInput'])
     $(id).addEventListener('change', (e) => { if (editor?.photoForSpecies) addPhotos(e.target.files, e.target, editor.photoForSpecies); });
   // iPhone's picker already offers camera + library; Android's newer picker hides the camera, so offer both.
   const closeChooser = () => { $('#chooser').hidden = true; };
-  $('#chooseCamera').addEventListener('click', () => { closeChooser(); $('#speciesCameraInput').click(); });
+  $('#chooseCamera').addEventListener('click', () => { closeChooser(); openSpeciesCamera(); });
   $('#chooseGallery').addEventListener('click', () => { closeChooser(); $('#speciesPhotoInput').click(); });
   $('#chooseCancel').addEventListener('click', closeChooser);
   $('#chooser').addEventListener('click', (e) => { if (e.target.id === 'chooser') closeChooser(); });
@@ -724,21 +736,22 @@ function wireEditor() {
     const t = new Date(e.target.value).getTime();
     if (isNaN(t)) return;
     editor.entry.at = t; editor.entry.tz = deviceTZ(); editor.timeFromPhoto = false;
-    updateWhen();
+    updateWhen(); saveDraftSoon();
   });
   $('#addSpeciesBtn').addEventListener('click', () => addSpecies($('#speciesInput').value));
   $('#speciesInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addSpecies(e.target.value); } });
 }
 
-async function openEditor(id, mode) {
-  const isNew = !id;
-  const entry = isNew
+async function openEditor(id, mode, draft = null) {
+  const isNew = draft ? draft.isNew : !id;
+  const entry = draft ? draft.entry : isNew
     ? { id: U.uid(), at: Date.now(), tz: deviceTZ(), offsetMin: -new Date().getTimezoneOffset(), device: settings.deviceName, text: '', species: [], place: '', lat: null, lon: null, created: Date.now() }
     : await DB.get('entries', id);
-  const existing = isNew ? [] : (await DB.mediaFor(id)).filter(m => !m.deleted);
-  editor = { entry: { ...entry, species: [...(entry.species || [])] }, isNew, existing, added: [], removed: new Set(), editorURLs: [], recorder: null };
+  const existing = isNew ? [] : (await DB.mediaFor(entry.id)).filter(m => !m.deleted);
+  editor = { entry: { ...entry, species: [...(entry.species || [])] }, isNew, existing, added: draft ? draft.added || [] : [],
+    removed: new Set(draft ? draft.removed || [] : []), editorURLs: [], recorder: null, timeFromPhoto: !!draft?.timeFromPhoto, askedPhotoTime: !!draft };
 
-  if (isNew) {
+  if (isNew && !draft) {
     const last = (await liveEntries()).sort((a, b) => b.at - a.at)[0];
     if (last && Date.now() - last.at < 3 * 3600e3) editor.entry.place = editor.carriedPlace = last.place || ''; // carry place forward
   }
@@ -754,13 +767,14 @@ async function openEditor(id, mode) {
   $('#sheetBackdrop').hidden = false; $('#sheet').hidden = false;
   document.documentElement.classList.add('sheet-open'); $('.sheet-body').scrollTop = 0;
 
-  if (isNew) locate();
-  if (mode === 'photo') $('#cameraInput').click();
+  if (isNew && editor.entry.lat == null) locate();
+  if (mode === 'photo') openEntryCamera(false);
   else if (mode === 'voice') toggleRecord();
   else if (mode === 'note') setTimeout(() => $('#textInput').focus(), 50);
 }
 
 function closeEditor() {
+  clearDraft();
   if (editor?.recorder) { editor.discardRecording = true; editor.recorder.stop(); }
   editor?.editorURLs.forEach(URL.revokeObjectURL);
   editor = null;
@@ -781,7 +795,7 @@ function locate() {
   navigator.geolocation.getCurrentPosition((pos) => {
     if (!editor || editor.entry.id !== forEntry || editor.entry.lat != null) return;
     Object.assign(editor.entry, { lat: pos.coords.latitude, lon: pos.coords.longitude, acc: pos.coords.accuracy, alt: pos.coords.altitude });
-    setGPSText();
+    setGPSText(); saveDraftSoon();
   }, (err) => {
     if (editor && editor.entry.id === forEntry) setGPSText(err.code === 1 ? 'Location blocked — allow it in settings' : 'No GPS fix — saved without location');
   }, { enableHighAccuracy: true, timeout: 25000, maximumAge: 60000 });
@@ -823,6 +837,54 @@ async function addPhotos(files, input, species = null) {
   input.value = '';
   renderEditorMedia();
   if (species) { renderChips(); toast(`ID photo added for ${species}`); }
+  await saveDraftNow();
+}
+
+// ---------------- camera + unsaved-entry draft ----------------
+let camTarget = 'entry', preferSystemCam = false;
+async function openEntryCamera(fromTap) {
+  if (!editor) return;
+  camTarget = 'entry';
+  if (preferSystemCam || !Cam.supported()) { useSystemCamera(); return; }
+  const ok = await Cam.open(async (blob) => { if (editor) await addPhotos([blob], { value: '' }); }, { title: 'Photo' });
+  if (!ok) { preferSystemCam = true; toast('Camera access is blocked — tap 📷 Camera to use the phone camera instead', 5000); }
+}
+async function openSpeciesCamera() {
+  if (!editor?.photoForSpecies) return;
+  camTarget = 'species';
+  const sp = editor.photoForSpecies;
+  if (preferSystemCam || !Cam.supported()) return useSystemCamera();
+  const ok = await Cam.open(async (blob) => { if (editor) await addPhotos([blob], { value: '' }, sp); }, { title: `ID photo · ${sp}`, one: true });
+  if (!ok) { preferSystemCam = true; toast('Camera access is blocked — tap 📷 again to use the phone camera', 5000); }
+}
+function useSystemCamera() {
+  saveDraftNow();   // the phone may close the app while its camera is open — keep the entry safe first
+  (camTarget === 'species' ? $('#speciesCameraInput') : $('#cameraInput')).click();
+}
+
+let draftTimer = null;
+function draftState() {
+  if (!editor) return null;
+  return {
+    entry: { ...editor.entry, text: $('#textInput').value, place: $('#placeInput').value },
+    isNew: editor.isNew, added: editor.added.map(m => ({ ...m })), removed: [...editor.removed],
+    timeFromPhoto: !!editor.timeFromPhoto, savedAt: Date.now(),
+  };
+}
+async function saveDraftNow() {
+  clearTimeout(draftTimer);
+  const d = draftState();
+  if (d) try { await DB.setSetting('draft', d); } catch (e) { /* storage full: nothing more we can do */ }
+}
+function saveDraftSoon() { clearTimeout(draftTimer); draftTimer = setTimeout(saveDraftNow, 700); }
+function clearDraft() { clearTimeout(draftTimer); DB.setSetting('draft', null).catch(() => {}); }
+async function restoreDraft() {
+  const d = await DB.setting('draft', null);
+  if (!d || Date.now() - d.savedAt > 3 * 864e5) return;
+  const hasContent = (d.entry.text || '').trim() || (d.added || []).length || (d.entry.species || []).length || !d.isNew;
+  if (!hasContent || editor) return;
+  await openEditor(null, null, d);
+  toast(d.isNew ? 'Your unsaved entry was restored' : 'Your unsaved changes were restored', 4500);
 }
 
 const liveMedia = () => [...editor.existing.filter(m => !editor.removed.has(m.id)), ...editor.added];
@@ -841,6 +903,7 @@ function renderEditorMedia() {
 function removeMedia(id, quiet) {
   const i = editor.added.findIndex(m => m.id === id);
   if (i >= 0) editor.added.splice(i, 1); else editor.removed.add(id);
+  saveDraftSoon();
   if (!quiet) renderEditorMedia();
 }
 
@@ -863,7 +926,7 @@ async function toggleRecord() {
     if (ed.discardRecording || editor !== ed) return;
     const type = rec.mimeType || mime || 'audio/webm';
     ed.added.push({ id: U.uid(), kind: 'audio', mime: type, blob: new Blob(chunks, { type }), takenAt: started, durationSec: Math.round((Date.now() - started) / 1000) });
-    renderEditorMedia();
+    renderEditorMedia(); saveDraftNow();
   };
   rec.start(1000);
   editor.recorder = rec;
@@ -878,7 +941,7 @@ function addSpecies(name) {
   const match = SPECIES.find(s => s.toLowerCase() === name.toLowerCase());
   name = match || name.replace(/\b\w/g, c => c.toUpperCase());
   if (!editor.entry.species.includes(name)) editor.entry.species.push(name);
-  $('#speciesInput').value = '';
+  $('#speciesInput').value = ''; saveDraftSoon();
   renderChips();
 }
 
@@ -894,12 +957,10 @@ async function renderChips() {
   $$('#speciesChips .sp-x').forEach(b => b.addEventListener('click', () => {
     const name = ed.entry.species[+b.dataset.i];
     for (const m of liveMedia().filter(m => m.species === name)) removeMedia(m.id, true);
-    ed.entry.species.splice(+b.dataset.i, 1); renderChips();
+    ed.entry.species.splice(+b.dataset.i, 1); renderChips(); saveDraftSoon();
   }));
   $$('#speciesChips .sp-cam').forEach(b => b.addEventListener('click', () => {
     ed.photoForSpecies = b.dataset.s;
-    const iOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-    if (iOS) return $('#speciesPhotoInput').click();
     $('#chooserTitle').textContent = `ID photo · ${b.dataset.s}`;
     $('#chooser').hidden = false;
   }));

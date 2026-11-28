@@ -12,7 +12,8 @@ Long-term goal: turn the journal into a photography book.
   `sync.js` (Supabase cloud sync, plain fetch), `config.js` (Supabase URL + anon/publishable key — public by design; never the service_role key),
   `setup.sql` (tables, RLS, private `journal` storage bucket — paste into Supabase SQL Editor),
   `weather.js` (Open-Meteo forecast + per-entry/day weather; golden hour from a solar-elevation calc),
-  `plans.js` (Plans tab: sections + checklist items).
+  `plans.js` (Plans tab: sections + checklist items),
+  `camera.js` (in-app camera via getUserMedia; ImageCapture.takePhoto where available, else video frame).
 
 ## Cloud sync (v1.2.0)
 - Offline-first. Every local change sets `dirty: true`; deletes are tombstones (`deleted: true`, media blob dropped) so they sync.
@@ -68,3 +69,9 @@ which is how two phones (iPhone + Android) are combined.
   one row per item so ticks on two phones merge. liveEntries() excludes plan rows (journal/calendar/map/weather never see them). Templates: Blank, Things to buy,
   Shot ideas, Packing (‘# ’ lines = headings). Item sheet: edit text/note, move up/down, delete. Section ⋯: rename/icon, untick all, remove ticked, delete (type DELETE).
   Tapping Plans tab again returns to the section list. Backup journal.json has `plans`.
+- 2026-11-28 (v1.8.0): real-phone bug 2 days before the trip — Photo button handed over to the phone's camera app (file input capture); on return the
+  photo wasn't saved and the new entry was gone (phone closed the PWA in the background while the camera was open). Fix: in-app camera (multi-shot, Done,
+  flip, 'Use the phone's camera app instead' fallback; species ID photo = single shot) for the Photo button, editor 📷 Camera and species 'Take photo'
+  (species 📷 now shows the Take photo / Gallery menu on iPhone too). Unsaved entry auto-saved as settings `draft` (text, place, species, photos, voice,
+  time) on every change + when the app goes to background; restored on next open; cleared on Save/Cancel. Cancel on a new entry with content asks first.
+  If camera permission is blocked → toast, then 📷 Camera opens the phone camera (draft saved first).
