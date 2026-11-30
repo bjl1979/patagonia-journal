@@ -1,4 +1,4 @@
-# Field Journal (Patagonia trip app)
+# Field Journal (multi-trip travel & wildlife journal — started for Patagonia)
 
 Bobby's offline travel and wildlife diary for his Patagonia photography trip (from 30 Nov 2026, ~10–12 days).
 Long-term goal: turn the journal into a photography book.
@@ -13,7 +13,8 @@ Long-term goal: turn the journal into a photography book.
   `setup.sql` (tables, RLS, private `journal` storage bucket — paste into Supabase SQL Editor),
   `weather.js` (Open-Meteo forecast + per-entry/day weather; golden hour from a solar-elevation calc),
   `plans.js` (Plans tab: sections + checklist items),
-  `camera.js` (in-app camera via getUserMedia; ImageCapture.takePhoto where available, else video frame).
+  `camera.js` (in-app camera via getUserMedia; ImageCapture.takePhoto where available, else video frame),
+  `trips.js` (multi-trip: My trips home, trip rows, cover photos, open/switch trip).
 
 ## Cloud sync (v1.2.0)
 - Offline-first. Every local change sets `dirty: true`; deletes are tombstones (`deleted: true`, media blob dropped) so they sync.
@@ -79,3 +80,11 @@ which is how two phones (iPhone + Android) are combined.
 - 2026-11-30 (v1.9.1): Expenses tab REMOVED (v1.9.0 reverted) — Bobby meant it for his separate Voyager Vault app (repo bjl1979/voyager-vault),
   not this journal. liveEntries() keeps filtering any row with a `kind`, so an `exp-me` row that may already have synced stays hidden.
   The removed expenses.js is in git history at commit 70fe1d4 if it's ever wanted again.
+- 2026-11-30 (v2.0.0): MULTI-TRIP. Trip = row in `entries` with kind 'trip' {name, where, start 'YYYY-MM-DD', length days, coverId}. Journal entries and
+  plan sections carry `tripId`; rows WITHOUT tripId belong to 'trip-legacy' (= Patagonia, auto-created from the old tripName/tripStart/tripLength settings
+  with fixed id and updated:1 so both phones make the same row and real edits win). Trips.tripOf(e) = e.tripId || 'trip-legacy'.
+  The rest of the app still reads the current trip from settings.tripStart/tripLength/tripName (Trips.apply sets them) → day numbers, calendar, map work unchanged.
+  renderAll filters entries to the current trip; Plans.load filters sections by trip. Boot: a trip 'on now' opens directly, else My trips home (fixed overlay).
+  Cover photo: media row kind 'cover' (entryId = trip id, synced like photos) or an existing photo id from the trip; fallback = trip's first photo.
+  Editor has a Trip picker (when >1 trip) to move an entry. ⚙ 'This trip' card edits current trip. Backup: all trips or this trip only (journal.json has trips + scope).
+  Delete trip = confirm + type DELETE; tombstones its entries, media, plans and own cover. Booklet maker (PDF per trip) planned for AFTER the Patagonia trip.

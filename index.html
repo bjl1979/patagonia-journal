@@ -18,7 +18,7 @@
 <body>
   <header class="top">
     <div class="brand">
-      <span class="eyebrow" id="tripLine">Patagonia · Field Journal</span>
+      <button class="crumb" id="tripsBtn">‹ My trips</button>
       <h1 id="dayTitle">Field Journal</h1>
     </div>
     <div class="top-right">
@@ -97,7 +97,8 @@
         <h2>Backup &amp; merge</h2>
         <p class="muted">A complete archive file of your journal, photos and voice notes. Send it to OneDrive now and then as a second, independent copy. Without cloud sync, you can also combine two phones by opening one phone's backup on the other.</p>
         <p class="stat" id="lastBackup"></p>
-        <button class="btn primary wide" id="exportBtn">Save backup</button>
+        <button class="btn primary wide" id="exportBtn">Save backup · all trips</button>
+        <button class="btn wide" id="exportTripBtn">Save backup · this trip only</button>
         <label class="btn wide" for="importInput">Open a backup / merge another phone</label>
         <input type="file" id="importInput" accept=".zip,application/zip" hidden>
         <p class="offline-ready" id="offlineReady">Checking offline readiness…</p>
@@ -108,19 +109,52 @@
         <label class="field">This phone's name
           <input id="deviceName" placeholder="e.g. iPhone, Android">
         </label>
+      </div>
+      <div class="card">
+        <h2>This trip</h2>
+        <label class="field">Trip name
+          <input id="tripName" placeholder="e.g. Patagonia">
+        </label>
         <label class="field">Trip starts
           <input type="date" id="tripStart">
         </label>
         <label class="field">Trip length (days)
-          <input type="number" id="tripLength" min="1" max="90" inputmode="numeric">
+          <input type="number" id="tripLength" min="1" max="366" inputmode="numeric">
         </label>
-        <label class="field">Trip name
-          <input id="tripName" placeholder="Patagonia">
-        </label>
+        <button class="btn wide" id="editTripBtn">Cover photo &amp; more…</button>
       </div>
       <p class="muted small center">Field Journal · works offline</p>
     </section>
   </main>
+
+  <!-- My trips (home screen) -->
+  <div class="trips-home" id="tripsHome" hidden>
+    <div class="home-top">
+      <div><span class="eyebrow">Field Journal</span><h1>My trips</h1><div class="hsub" id="tripsSub"></div></div>
+      <button class="gear" id="homeGear" aria-label="Settings and backup">⚙︎</button>
+    </div>
+    <div class="trips-list" id="tripsList"></div>
+  </div>
+
+  <!-- New / edit trip -->
+  <div class="chooser-backdrop" id="tripSheet" hidden>
+    <div class="chooser psheet" role="dialog" aria-labelledby="tripSheetTitle">
+      <h3 id="tripSheetTitle">New trip</h3>
+      <div class="ts-cover none" id="tsCover"></div>
+      <div class="row"><button class="btn small" id="tsGallery" type="button" style="flex:1">🖼 Choose cover photo</button>
+        <button class="btn small" id="tsFromTrip" type="button" style="flex:1">From this trip</button></div>
+      <input type="file" id="tsFile" accept="image/*" hidden>
+      <div class="ts-grid" id="tsGrid" hidden></div>
+      <button class="link small" id="tsRemove" type="button" hidden>Remove cover photo</button>
+      <label class="field">Trip name <input id="tsName" placeholder="e.g. Kenya — Masai Mara" maxlength="60"></label>
+      <label class="field">Where (optional) <input id="tsWhere" placeholder="e.g. Chile &amp; Argentina" maxlength="60"></label>
+      <div class="row"><label class="field" style="flex:1">From <input type="date" id="tsStart"></label>
+        <label class="field" style="flex:1">To <input type="date" id="tsEnd"></label></div>
+      <button class="btn primary wide" id="tsSave">Create trip</button>
+      <button class="btn danger wide" id="tsDelete" hidden>Delete trip</button>
+      <button class="link wide" id="tsCancel">Cancel</button>
+    </div>
+  </div>
 
   <div class="capture" id="captureBar">
     <button class="cap" data-mode="voice" aria-label="Voice note"><span class="ico">🎙</span><span>Voice</span></button>
@@ -189,6 +223,9 @@
 
       <label class="field">Place
         <input id="placeInput" placeholder="e.g. Laguna Amarga, Torres del Paine">
+      </label>
+      <label class="field" id="entryTripWrap" hidden>Trip
+        <select id="entryTrip" class="field-select"></select>
       </label>
 
       <button class="btn primary wide" id="saveBtn2">Save entry</button>
@@ -264,6 +301,7 @@
   <script src="utils.js"></script>
   <script src="sync.js"></script>
   <script src="weather.js"></script>
+  <script src="trips.js"></script>
   <script src="plans.js"></script>
   <script src="camera.js"></script>
   <script src="app.js"></script>

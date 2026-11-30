@@ -25,7 +25,13 @@ const Plans = (() => {
   const itemsOf = (sid) => rows.filter(r => r.kind === 'plan-item' && r.sectionId === sid).sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
   const tasks = (sid) => itemsOf(sid).filter(i => !i.heading);
 
-  async function load() { rows = (await DB.all('entries')).filter(e => !e.deleted && (e.kind === 'plan-section' || e.kind === 'plan-item')); }
+  let allTrips = false;
+  async function load() {
+    const all = (await DB.all('entries')).filter(e => !e.deleted && (e.kind === 'plan-section' || e.kind === 'plan-item'));
+    const cur = Trips.current();
+    const secIds = new Set(all.filter(e => e.kind === 'plan-section' && (allTrips || (e.tripId || Trips.LEGACY) === cur)).map(e => e.id));
+    rows = all.filter(e => e.kind === 'plan-section' ? secIds.has(e.id) : secIds.has(e.sectionId));   // only this trip's lists
+  }
   async function save(row) {
     const now = Date.now();
     row.updated = Math.max(now, (row.updated || 0) + 1); row.dirty = true;
@@ -172,7 +178,7 @@ const Plans = (() => {
       const s = rows.find(r => r.id === editId); s.title = name; s.icon = newIcon; await save(s);
     } else {
       const max = Math.max(0, ...sections().map(x => x.order ?? 0));
-      const s = { id: U.uid(), kind: 'plan-section', title: name, icon: newIcon, order: max + 1, created: Date.now() };
+      const s = { id: U.uid(), kind: 'plan-section', tripId: Trips.current(), title: name, icon: newIcon, order: max + 1, created: Date.now() };
       await save(s);
       let n = 0;
       for (const line of TEMPLATES[newTpl].items) {
@@ -228,9 +234,11 @@ const Plans = (() => {
   }
 
   // for the backup file
-  async function exportData() {
+  async function exportData(everyTrip = false) {
+    allTrips = everyTrip; await load(); allTrips = false;
+    const out = sections().map(s => ({ trip: Trips.get(s.tripId || Trips.LEGACY)?.name, title: s.title, icon: s.icon, items: itemsOf(s.id).map(i => i.heading ? { heading: i.text } : { text: i.text, note: i.note || undefined, done: !!i.done }) }));
     await load();
-    return sections().map(s => ({ title: s.title, icon: s.icon, items: itemsOf(s.id).map(i => i.heading ? { heading: i.text } : { text: i.text, note: i.note || undefined, done: !!i.done }) }));
+    return out;
   }
 
   async function home() { openId = null; await render(); scrollTo(0, 0); }

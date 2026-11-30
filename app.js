@@ -1,5 +1,5 @@
 // Field Journal — offline travel diary. Phase 1: capture. Phase 2 (later): book builder.
-const APP_VERSION = '1.9.1';
+const APP_VERSION = '2.0.0';
 const SPECIES = [
   'Puma', 'Guanaco', 'Andean Condor', "Darwin's Rhea (Ñandú)", 'Huemul', 'Culpeo Fox',
   'South American Grey Fox', 'Patagonian Hog-nosed Skunk', 'Pichi (Armadillo)', 'Magellanic Penguin',
@@ -61,12 +61,11 @@ async function boot() {
   $('#tripStart').value = settings.tripStart;
   $('#tripName').value = settings.tripName;
   $('#tripLength').value = settings.tripLength;
-  for (const [id, key] of [['#deviceName', 'deviceName'], ['#tripStart', 'tripStart'], ['#tripName', 'tripName'], ['#tripLength', 'tripLength']]) {
-    $(id).addEventListener('change', async (e) => {
-      settings[key] = key === 'tripLength' ? Math.max(1, Math.min(90, parseInt(e.target.value, 10) || 12)) : e.target.value.trim();
-      await DB.setSetting(key, settings[key]); renderAll();
-    });
-  }
+  $('#deviceName').addEventListener('change', async (e) => { settings.deviceName = e.target.value.trim(); await DB.setSetting('deviceName', settings.deviceName); renderAll(); });
+  // "This trip" fields edit the trip you're in
+  $('#tripName').addEventListener('change', async (e) => { const v = e.target.value.trim(); if (v) { await Trips.updateCurrent({ name: v.slice(0, 60) }); renderAll(); } });
+  $('#tripStart').addEventListener('change', async (e) => { if (e.target.value) { await Trips.updateCurrent({ start: e.target.value }); renderAll(); } });
+  $('#tripLength').addEventListener('change', async (e) => { await Trips.updateCurrent({ length: Math.max(1, Math.min(366, parseInt(e.target.value, 10) || 7)) }); renderAll(); });
   wireDayNav();
 
   $('#speciesSuggest').innerHTML = SPECIES.map(s => `<option value="${U.esc(s)}">`).join('');
@@ -88,8 +87,10 @@ async function boot() {
   Plans.wire();
   Cam.wire(useSystemCamera);
   await WX.loadDays();
+  Trips.wire();
+  await Trips.init();
   await renderAll();
-  Sync.init(() => { renderAll(); setTimeout(() => updateWeather(), 1500); });
+  Sync.init(async () => { await Trips.refresh(); renderAll(); setTimeout(() => updateWeather(), 1500); });
   restoreDraft();
   $('#gearBtn').addEventListener('click', () => showView('settings'));
   setTimeout(() => updateWeather(), 3000);
@@ -136,7 +137,8 @@ function showView(v) {
 // ---------------- rendering ----------------
 async function renderAll() {
   urls.forEach(URL.revokeObjectURL); urls = [];
-  const entries = (await liveEntries()).sort((a, b) => b.at - a.at);
+  const cur = Trips.current();
+  const entries = (await liveEntries()).filter(e => Trips.tripOf(e) === cur).sort((a, b) => b.at - a.at);   // only the trip you're in
   const media = await liveMediaAll();
   const byEntry = {};
   for (const m of media) (byEntry[m.entryId] ||= []).push(m);
@@ -144,8 +146,10 @@ async function renderAll() {
   // header
   const todayKey = dayKey(Date.now(), deviceTZ());
   const td = tripDay(todayKey);
-  $('#tripLine').textContent = `${settings.tripName || 'Trip'} · Field Journal`;
-  $('#dayTitle').textContent = td ? `Day ${td}` : (settings.tripStart > todayKey ? `${Math.ceil((new Date(settings.tripStart) - new Date(todayKey)) / 864e5)} days to go` : 'Field Journal');
+  const name = settings.tripName || 'Field Journal';
+  $('#dayTitle').textContent = !settings.tripStart ? name
+    : td && todayKey <= tripEnd() ? `${name} · Day ${td}`
+    : settings.tripStart > todayKey ? `${name} · ${Math.ceil((new Date(settings.tripStart) - new Date(todayKey)) / 864e5)} days to go` : name;
 
   lastData = { entries, byEntry };
   renderDayStrip(entries);
@@ -748,6 +752,7 @@ async function openEditor(id, mode, draft = null) {
     ? { id: U.uid(), at: Date.now(), tz: deviceTZ(), offsetMin: -new Date().getTimezoneOffset(), device: settings.deviceName, text: '', species: [], place: '', lat: null, lon: null, created: Date.now() }
     : await DB.get('entries', id);
   const existing = isNew ? [] : (await DB.mediaFor(entry.id)).filter(m => !m.deleted);
+  if (!entry.tripId) entry.tripId = isNew && !draft ? Trips.current() : Trips.tripOf(entry);
   editor = { entry: { ...entry, species: [...(entry.species || [])] }, isNew, existing, added: draft ? draft.added || [] : [],
     removed: new Set(draft ? draft.removed || [] : []), editorURLs: [], recorder: null, timeFromPhoto: !!draft?.timeFromPhoto, askedPhotoTime: !!draft };
 
@@ -761,6 +766,9 @@ async function openEditor(id, mode, draft = null) {
   $('#placeInput').value = editor.entry.place || '';
   $('#speciesInput').value = '';
   $('#deleteBtn').hidden = isNew;
+  const trips = Trips.list();
+  $('#entryTripWrap').hidden = trips.length < 2;
+  $('#entryTrip').innerHTML = trips.map(t => `<option value="${t.id}"${t.id === editor.entry.tripId ? ' selected' : ''}>${U.esc(t.name)}</option>`).join('');
   $('#whenInput').hidden = true;
   updateWhen();
   renderEditorMedia(); renderChips(); setGPSText();
@@ -866,7 +874,7 @@ let draftTimer = null;
 function draftState() {
   if (!editor) return null;
   return {
-    entry: { ...editor.entry, text: $('#textInput').value, place: $('#placeInput').value },
+    entry: { ...editor.entry, text: $('#textInput').value, place: $('#placeInput').value, tripId: editor.entry.tripId || Trips.current() },
     isNew: editor.isNew, added: editor.added.map(m => ({ ...m })), removed: [...editor.removed],
     timeFromPhoto: !!editor.timeFromPhoto, savedAt: Date.now(),
   };
@@ -984,6 +992,8 @@ async function saveEditor() {
   e.place = $('#placeInput').value.trim();
   const keptMedia = editor.existing.filter(m => !editor.removed.has(m.id)).length + editor.added.length;
   if (!e.text && !keptMedia && !e.species.length) { toast('Add a note, photo, voice note or species first'); return; }
+  const movedTo = Trips.list().length > 1 && $('#entryTrip').value && $('#entryTrip').value !== e.tripId ? $('#entryTrip').value : null;
+  if (movedTo) e.tripId = movedTo;
   e.updated = Date.now(); e.dirty = true;
   await DB.put('entries', e);
   for (const m of editor.added) await DB.put('media', { ...m, entryId: e.id, updated: Date.now(), dirty: true });
@@ -993,6 +1003,7 @@ async function saveEditor() {
   const wasNew = editor.isNew;
   const savedDay = entryDay(e);
   closeEditor();
+  if (movedTo) { await renderAll(); toast(`Moved to ${Trips.get(movedTo)?.name || 'the other trip'}`); return; }
   if (savedDay !== selectedDay) { selectedDay = savedDay; followToday = savedDay === todayKey(); }
   await renderAll();
   document.querySelector(`.entry[data-id="${e.id}"]`)?.scrollIntoView({ block: 'center' });
@@ -1088,7 +1099,8 @@ function wireCloud() {
 
 // ---------------- backup / merge ----------------
 function wireBackup() {
-  $('#exportBtn').addEventListener('click', exportBackup);
+  $('#exportBtn').addEventListener('click', () => exportBackup('all'));
+  $('#exportTripBtn').addEventListener('click', () => exportBackup('trip'));
   $('#importInput').addEventListener('change', (e) => { if (e.target.files[0]) importBackup(e.target.files[0]); e.target.value = ''; });
 }
 
@@ -1102,12 +1114,16 @@ function mediaFileName(m, entry) {
   return `media/${stamp}${tag ? '_' + tag : ''}_${m.species ? 'id' : m.kind}_${m.id.slice(0, 8)}.${EXT[m.mime.split(';')[0]] || 'bin'}`;
 }
 
-async function exportBackup() {
-  const btn = $('#exportBtn');
+async function exportBackup(scope = 'all') {
+  const btn = scope === 'trip' ? $('#exportTripBtn') : $('#exportBtn'), label = btn.textContent;
   btn.disabled = true; btn.textContent = 'Preparing backup…';
   try {
-    const entries = (await liveEntries()).sort((a, b) => a.at - b.at).map(({ dirty, ...e }) => e);
-    const media = await liveMediaAll();
+    const cur = Trips.current();
+    const inScope = (tid) => scope === 'all' || tid === cur;
+    const tripRows = Trips.list().filter(t => inScope(t.id)).map(({ dirty, ...t }) => t);
+    const entries = (await liveEntries()).filter(e => inScope(Trips.tripOf(e))).sort((a, b) => a.at - b.at).map(({ dirty, ...e }) => ({ ...e, tripId: Trips.tripOf(e) }));
+    const ids = new Set([...entries.map(e => e.id), ...tripRows.map(t => t.id)]);
+    const media = (await liveMediaAll()).filter(m => ids.has(m.entryId));
     const byId = Object.fromEntries(entries.map(e => [e.id, e]));
     const files = [], mediaIndex = [];
     for (const m of media) {
@@ -1120,16 +1136,21 @@ async function exportBackup() {
     }
     const journal = {
       format: 'field-journal', version: 1, appVersion: APP_VERSION, exportedAt: new Date().toISOString(),
-      device: settings.deviceName, trip: { name: settings.tripName, start: settings.tripStart },
-      entries: entries.map(e => ({ ...e, localTime: new Date(e.at).toLocaleString('sv-SE', { timeZone: e.tz }), tripDay: tripDay(dayKey(e.at, e.tz)), weather: WX.forEntry(e, entryDay) || undefined })),
+      device: settings.deviceName, scope, trip: scope === 'trip' ? { name: settings.tripName, start: settings.tripStart, length: settings.tripLength } : { name: 'All trips' },
+      trips: tripRows,
+      entries: entries.map(e => {
+        const t = Trips.get(e.tripId), k = dayKey(e.at, e.tz);
+        const d = t ? Math.round((new Date(k + 'T12:00:00') - new Date(t.start + 'T12:00:00')) / 864e5) + 1 : null;
+        return { ...e, localTime: new Date(e.at).toLocaleString('sv-SE', { timeZone: e.tz }), tripDay: d >= 1 && d <= (t?.length || 0) ? d : null, weather: WX.forEntry(e, entryDay) || undefined };
+      }),
       media: mediaIndex,
-      plans: await Plans.exportData(),
+      plans: await Plans.exportData(scope === 'all'),
     };
     const enc = new TextEncoder();
     files.unshift({ name: 'journal.json', data: enc.encode(JSON.stringify(journal, null, 2)) });
     files.splice(1, 0, { name: 'journal.md', data: enc.encode(toMarkdown(journal)) });
     const zip = U.makeZip(files);
-    const fname = `field-journal_${U.slug(settings.deviceName)}_${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.zip`;
+    const fname = `field-journal_${scope === 'trip' ? U.slug(settings.tripName) || 'trip' : 'all-trips'}_${U.slug(settings.deviceName)}_${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.zip`;
     const file = new File([zip], fname, { type: 'application/zip' });
 
     let shared = false;
@@ -1149,14 +1170,16 @@ async function exportBackup() {
   } catch (e) {
     toast('Backup failed: ' + e.message, 5000);
   } finally {
-    btn.disabled = false; btn.textContent = 'Save backup';
+    btn.disabled = false; btn.textContent = label;
   }
 }
 
 function toMarkdown(j) {
   let out = `# ${j.trip.name || 'Trip'} — Field Journal\n\nExported ${j.exportedAt} from ${j.device}\n`;
-  let lastDay = '';
-  for (const e of j.entries) {
+  let lastDay = '', lastTrip = '';
+  const tripName = (id) => (j.trips || []).find(t => t.id === id)?.name || 'Trip';
+  for (const e of [...j.entries].sort((a, b) => (a.tripId || '').localeCompare(b.tripId || '') || a.at - b.at)) {
+    if ((j.trips || []).length > 1 && e.tripId !== lastTrip) { out += `\n\n# ${tripName(e.tripId)}\n`; lastTrip = e.tripId; lastDay = ''; }
     const day = e.localTime.slice(0, 10);
     if (day !== lastDay) { out += `\n## ${e.tripDay ? 'Day ' + e.tripDay + ' — ' : ''}${day}\n`; lastDay = day; }
     out += `\n### ${e.localTime.slice(11, 16)}${e.place ? ' · ' + e.place : ''}\n`;
@@ -1184,13 +1207,17 @@ async function importBackup(file) {
       if (!cur) { await DB.put('entries', { ...clean, dirty: true }); added++; }
       else if ((e.updated || 0) > (cur.updated || 0)) { await DB.put('entries', { ...clean, dirty: true }); updated++; }
     }
+    for (const t of j.trips || []) {
+      const cur = existing[t.id];
+      if (!cur || (t.updated || 0) > (cur.updated || 0)) await DB.put('entries', { ...t, dirty: true });
+    }
     for (const m of j.media) {
       if (existingMedia.has(m.id) || !files[m.file]) continue;
       const { file: f, ...meta } = m;
       await DB.put('media', { ...meta, blob: new Blob([files[m.file]], { type: m.mime }), dirty: true });
       mediaAdded++;
     }
-    await renderAll(); Sync.soon();
+    await Trips.refresh(); await renderAll(); Sync.soon();
     toast(`Merged from ${j.device || 'backup'}: ${added} new, ${updated} updated, ${mediaAdded} photos/recordings`, 5000);
   } catch (e) {
     toast('Could not open backup: ' + e.message, 6000);
