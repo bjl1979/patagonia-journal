@@ -360,7 +360,13 @@ img[src=""] { visibility: hidden; }
 .wx-hero { background: linear-gradient(160deg, #2c5f73, #14211f 75%); color: #eef1ec; border-radius: 18px; padding: 16px; margin: 4px 0 12px; position: relative; }
 .wx-hero .loc { font-size: 13px; opacity: .85; padding-right: 110px; }
 .wx-hero .loc b { font-size: 17px; display: block; font-family: Georgia, serif; }
-.wx-hero .upd { position: absolute; top: 14px; right: 14px; font-size: 11px; background: rgba(255,255,255,.14); padding: 3px 8px; border-radius: 999px; }
+.wx-hero .upd { position: absolute; top: 14px; right: 14px; font-size: 11px; background: rgba(255,255,255,.14); padding: 3px 4px 3px 10px; border-radius: 999px;
+  display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; z-index: 2; }
+.wx-hero .upd-now { background: rgba(255,255,255,.18); border: 0; color: inherit; font-size: 15px; line-height: 1; width: 26px; height: 26px; border-radius: 50%;
+  display: inline-grid; place-items: center; cursor: pointer; padding: 0; }
+.wx-hero .upd-now:active { background: rgba(255,255,255,.32); }
+.wx-hero .upd-now.spin { animation: wxspin .9s linear infinite; pointer-events: none; }
+@keyframes wxspin { to { transform: rotate(360deg); } }
 .wx-hero .big { display: flex; align-items: center; gap: 12px; margin: 8px 0 4px; }
 .wx-hero .t { font: 600 60px/1 Georgia, serif; }
 .wx-hero .ic { font-size: 42px; }

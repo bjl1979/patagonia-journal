@@ -1,5 +1,5 @@
 // Field Journal — offline travel diary. Phase 1: capture. Phase 2 (later): book builder.
-const APP_VERSION = '2.0.2';
+const APP_VERSION = '2.0.3';
 const SPECIES = [
   'Puma', 'Guanaco', 'Andean Condor', "Darwin's Rhea (Ñandú)", 'Huemul', 'Culpeo Fox',
   'South American Grey Fox', 'Patagonian Hog-nosed Skunk', 'Pichi (Armadillo)', 'Magellanic Penguin',
@@ -374,6 +374,7 @@ async function updateWeather({ force = false } = {}) {
     ]);
     if (filled) { renderTimeline(lastData.entries, lastData.byEntry); }
     if (gotForecast || filled) renderWeather();
+    return gotForecast;
   } finally { wxUpdating = false; }
 }
 
@@ -423,7 +424,7 @@ async function renderWeather() {
 
   el.innerHTML = `${ran ? `<div class="wx-banner">The saved forecast has run out — open this tab with signal to update it.${navigator.onLine ? ' <button class="link" id="wxRefresh">Update now</button>' : ''}</div>` : banner}
     ${ran ? '' : `<div class="wx-hero">
-      ${!stale && navigator.onLine ? `<span class="upd">updated ${hm(fc.fetchedAt / 1000)}</span>` : ''}
+      ${navigator.onLine ? `<span class="upd">${stale ? '' : `updated ${hm(fc.fetchedAt / 1000)}`}<button class="upd-now" id="wxNow" aria-label="Update weather now" title="Update now">↻</button></span>` : ''}
       <div class="loc">${fc.place ? 'Where you are now' : 'Your location'}<b>${U.esc(place)}</b></div>
       <div class="big"><span class="t">${R(c.temperature_2m)}°</span><span class="ic">${WX.icon(c.weather_code, c.is_day)}</span>
         <div><div class="cond">${U.esc(WX.label(c.weather_code))}</div><div class="feels">Feels like ${R(c.apparent_temperature)}° · High ${R(D.temperature_2m_max[di])}° Low ${R(D.temperature_2m_min[di])}°</div></div></div>
@@ -459,6 +460,13 @@ async function renderWeather() {
       : '<p class="muted small">Each day you log entries with GPS, the weather where you were appears here (added when you have signal).</p>'}
     <p class="wx-note">Forecast from Open-Meteo, a weather model for this spot — mountain winds can be stronger locally. Updates when you have signal; saved for offline use.</p>`;
   $('#wxRefresh')?.addEventListener('click', () => { toast('Updating weather…'); updateWeather({ force: true }); });
+  $('#wxNow')?.addEventListener('click', async (e) => {
+    const btn = e.currentTarget; if (wxUpdating) return;
+    btn.classList.add('spin');
+    const ok = await updateWeather({ force: true }).catch(() => false);
+    if (btn.isConnected) btn.classList.remove('spin');
+    toast(ok ? 'Weather updated' : navigator.onLine ? "Couldn't update — no location or weak signal" : 'Offline — showing saved forecast');
+  });
   $$('#weather .tr').forEach(b => b.addEventListener('click', () => { selectDay(b.dataset.k); showView('timeline'); }));
 }
 

@@ -93,3 +93,5 @@ which is how two phones (iPhone + Android) are combined.
   (editor, entry view, camera, lightbox, viewer or any .chooser-backdrop sheet open). Short app switches (<2 min) don't move him. Tested in resume.mjs.
 - 2026-11-30 (v2.0.2): header was wrapping on Bobby's Android (big text): title split 'Day / 1', sync badge 2 lines. Header is now a 2-row grid —
   row 1: ‹ My trips … ● sync status ⚙ (nowrap); row 2: trip title full width, one line (clamp 20–26px, ellipsis if still too long).
+- 2026-11-30 (v2.0.3): Weather hero 'updated HH:MM' pill now has a ↻ Update now button (#wxNow, force refresh, spins while fetching, toast result;
+  shown whenever online, even when the forecast is stale). Pill needs z-index above .loc or taps miss. Tested in wxnow.mjs.
