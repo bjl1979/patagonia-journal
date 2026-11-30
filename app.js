@@ -1,5 +1,5 @@
 // Field Journal — offline travel diary. Phase 1: capture. Phase 2 (later): book builder.
-const APP_VERSION = '1.9.0';
+const APP_VERSION = '1.9.1';
 const SPECIES = [
   'Puma', 'Guanaco', 'Andean Condor', "Darwin's Rhea (Ñandú)", 'Huemul', 'Culpeo Fox',
   'South American Grey Fox', 'Patagonian Hog-nosed Skunk', 'Pichi (Armadillo)', 'Magellanic Penguin',
@@ -40,7 +40,7 @@ function toast(msg, ms = 2600) {
 }
 function trackURL(blob) { if (!blob) return ''; const u = URL.createObjectURL(blob); urls.push(u); return u; }
 const src = (m) => m.blob || m.thumb;                      // full photo, or preview if freed to the cloud
-const liveEntries = async () => (await DB.all('entries')).filter(e => !e.deleted && !e.kind);   // journal only — never plans or expenses (those have a kind)
+const liveEntries = async () => (await DB.all('entries')).filter(e => !e.deleted && !e.kind);   // journal only — plans and any other typed rows have a kind
 const liveMediaAll = async () => (await DB.all('media')).filter(m => !m.deleted);
 async function tombstoneMedia(id) {
   const m = await DB.get('media', id);
@@ -86,7 +86,6 @@ async function boot() {
   wireCloud();
   wireInstall();
   Plans.wire();
-  Exp.wire();
   Cam.wire(useSystemCamera);
   await WX.loadDays();
   await renderAll();
@@ -127,10 +126,8 @@ function showView(v) {
   $$('.tab').forEach(t => t.classList.toggle('active', t.dataset.view === v));
   $$('.view').forEach(s => s.classList.toggle('active', s.id === 'view-' + v));
   $('#gearBtn').classList.toggle('on', v === 'settings');
-  $('#captureBar').style.display = ['settings', 'calendar', 'map', 'weather', 'plans', 'expenses'].includes(v) ? 'none' : '';
+  $('#captureBar').style.display = ['settings', 'calendar', 'map', 'weather', 'plans'].includes(v) ? 'none' : '';
   if (v === 'plans') Plans.render();
-  if (v === 'expenses') Exp.render();
-  document.querySelector(`.tab[data-view="${v}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   if (v === 'map') showMap();
   if (v === 'weather') { renderWeather(); updateWeather({ force: false }); }
   if (v === 'settings') renderStorage();
@@ -159,7 +156,6 @@ async function renderAll() {
   renderBackupInfo(entries.length);
   renderSyncState(Sync.state);
   if ($('#view-plans').classList.contains('active')) Plans.render();
-  if ($('#view-expenses').classList.contains('active')) Exp.render();
 }
 
 // ---------------- days: Journal shows one day at a time (today by default) ----------------
@@ -1128,7 +1124,6 @@ async function exportBackup() {
       entries: entries.map(e => ({ ...e, localTime: new Date(e.at).toLocaleString('sv-SE', { timeZone: e.tz }), tripDay: tripDay(dayKey(e.at, e.tz)), weather: WX.forEntry(e, entryDay) || undefined })),
       media: mediaIndex,
       plans: await Plans.exportData(),
-      expenses: await Exp.exportData(),
     };
     const enc = new TextEncoder();
     files.unshift({ name: 'journal.json', data: enc.encode(JSON.stringify(journal, null, 2)) });
