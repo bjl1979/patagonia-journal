@@ -1,5 +1,5 @@
 // Field Journal — offline travel diary. Phase 1: capture. Phase 2 (later): book builder.
-const APP_VERSION = '2.0.3';
+const APP_VERSION = '2.0.4';
 const SPECIES = [
   'Puma', 'Guanaco', 'Andean Condor', "Darwin's Rhea (Ñandú)", 'Huemul', 'Culpeo Fox',
   'South American Grey Fox', 'Patagonian Hog-nosed Skunk', 'Pichi (Armadillo)', 'Magellanic Penguin',
@@ -424,7 +424,7 @@ async function renderWeather() {
 
   el.innerHTML = `${ran ? `<div class="wx-banner">The saved forecast has run out — open this tab with signal to update it.${navigator.onLine ? ' <button class="link" id="wxRefresh">Update now</button>' : ''}</div>` : banner}
     ${ran ? '' : `<div class="wx-hero">
-      ${navigator.onLine ? `<span class="upd">${stale ? '' : `updated ${hm(fc.fetchedAt / 1000)}`}<button class="upd-now" id="wxNow" aria-label="Update weather now" title="Update now">↻</button></span>` : ''}
+      ${navigator.onLine ? `<span class="upd">${stale ? '' : `updated ${ago(fc.fetchedAt)}`}<button class="upd-now" id="wxNow" aria-label="Update weather now" title="Update now">↻</button></span>` : ''}
       <div class="loc">${fc.place ? 'Where you are now' : 'Your location'}<b>${U.esc(place)}</b></div>
       <div class="big"><span class="t">${R(c.temperature_2m)}°</span><span class="ic">${WX.icon(c.weather_code, c.is_day)}</span>
         <div><div class="cond">${U.esc(WX.label(c.weather_code))}</div><div class="feels">Feels like ${R(c.apparent_temperature)}° · High ${R(D.temperature_2m_max[di])}° Low ${R(D.temperature_2m_min[di])}°</div></div></div>

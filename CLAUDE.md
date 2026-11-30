@@ -95,3 +95,5 @@ which is how two phones (iPhone + Android) are combined.
   row 1: ‹ My trips … ● sync status ⚙ (nowrap); row 2: trip title full width, one line (clamp 20–26px, ellipsis if still too long).
 - 2026-11-30 (v2.0.3): Weather hero 'updated HH:MM' pill now has a ↻ Update now button (#wxNow, force refresh, spins while fetching, toast result;
   shown whenever online, even when the forecast is stale). Pill needs z-index above .loc or taps miss. Tested in wxnow.mjs.
+- 2026-11-30 (v2.0.4): Bobby in Chile saw the weather 'updated' time as Doha-like clock time vs local 5:30. The pill now says 'updated just now / N min ago'
+  (no clock time → no time-zone confusion). Sunrise/sunset/hours still show the forecast location's local time.
