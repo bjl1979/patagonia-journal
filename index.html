@@ -40,6 +40,7 @@
     <button class="tab" data-view="weather">Weather</button>
     <button class="tab" data-view="species">Species</button>
     <button class="tab" data-view="plans">Plans</button>
+    <button class="tab" data-view="expenses">Expenses</button>
   </nav>
 
   <main>
@@ -64,6 +65,9 @@
     </section>
     <section id="view-weather" class="view">
       <div id="weather"></div>
+    </section>
+    <section id="view-expenses" class="view">
+      <div id="expenses"></div>
     </section>
     <section id="view-plans" class="view">
       <div id="plans"></div>
@@ -234,6 +238,47 @@
     </div>
   </div>
 
+  <!-- Expenses: add / edit expense -->
+  <div class="chooser-backdrop" id="xExpSheet" hidden>
+    <div class="chooser psheet" role="dialog" aria-labelledby="xExpTitle">
+      <h3 id="xExpTitle">Add expense</h3>
+      <label class="field">What for <input id="xDesc" placeholder="e.g. Dinner in Puerto Natales" maxlength="80"></label>
+      <div class="row xamt"><label class="field" style="flex:1">Amount <input id="xAmt" type="number" inputmode="decimal" step="any" placeholder="0"></label>
+        <label class="field">Currency <select id="xCur"></select></label></div>
+      <div class="row"><label class="field" style="flex:1">Paid by <select id="xPaid"></select></label>
+        <label class="field" style="flex:1">Date <input id="xDate" type="date"></label></div>
+      <div class="field xsplit-h"><span id="xSplitHint">Split equally</span><button class="link small" id="xAll" type="button">Everyone</button></div>
+      <div class="xsplit" id="xSplit"></div>
+      <button class="btn primary wide" id="xSave">Save</button>
+      <button class="btn danger wide" id="xDel" hidden>Delete expense</button>
+      <button class="link wide" id="xCancel">Cancel</button>
+    </div>
+  </div>
+  <!-- Expenses: settle up -->
+  <div class="chooser-backdrop" id="xPaySheet" hidden>
+    <div class="chooser psheet" role="dialog" aria-labelledby="xPayTitle">
+      <h3 id="xPayTitle">Settle up</h3>
+      <div class="row"><label class="field" style="flex:1">Who paid <select id="xFrom"></select></label>
+        <label class="field" style="flex:1">Paid to <select id="xTo"></select></label></div>
+      <div class="row"><label class="field" style="flex:1">Amount <input id="xPayAmt" type="number" inputmode="decimal" step="any"></label>
+        <label class="field">Currency <select id="xPayCur"></select></label></div>
+      <button class="btn primary wide" id="xPaySave">Record payment</button>
+      <button class="btn danger wide" id="xPayDel" hidden>Delete payment</button>
+      <button class="link wide" id="xPayCancel">Cancel</button>
+    </div>
+  </div>
+  <!-- Expenses: exchange rates -->
+  <div class="chooser-backdrop" id="xRateSheet" hidden>
+    <div class="chooser psheet" role="dialog" aria-label="Exchange rates">
+      <h3>Exchange rates</h3>
+      <p class="muted small" id="xRateInfo"></p>
+      <div id="xRateList"></div>
+      <button class="btn wide" id="xRateUpdate">↻ Update official rates</button>
+      <button class="btn primary wide" id="xRateSave">Save</button>
+      <button class="link wide" id="xRateCancel">Cancel</button>
+    </div>
+  </div>
+
   <!-- In-app camera -->
   <div class="cam" id="cam" hidden role="dialog" aria-label="Camera">
     <video id="camVideo" playsinline muted autoplay></video>
@@ -266,6 +311,7 @@
   <script src="weather.js"></script>
   <script src="plans.js"></script>
   <script src="camera.js"></script>
+  <script src="expenses.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

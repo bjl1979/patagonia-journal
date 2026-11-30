@@ -13,7 +13,8 @@ Long-term goal: turn the journal into a photography book.
   `setup.sql` (tables, RLS, private `journal` storage bucket — paste into Supabase SQL Editor),
   `weather.js` (Open-Meteo forecast + per-entry/day weather; golden hour from a solar-elevation calc),
   `plans.js` (Plans tab: sections + checklist items),
-  `camera.js` (in-app camera via getUserMedia; ImageCapture.takePhoto where available, else video frame).
+  `camera.js` (in-app camera via getUserMedia; ImageCapture.takePhoto where available, else video frame),
+  `expenses.js` (Expenses tab: Splitwise-style shared costs, private — people are just names).
 
 ## Cloud sync (v1.2.0)
 - Offline-first. Every local change sets `dirty: true`; deletes are tombstones (`deleted: true`, media blob dropped) so they sync.
@@ -76,3 +77,10 @@ which is how two phones (iPhone + Android) are combined.
   time) on every change + when the app goes to background; restored on next open; cleared on Save/Cancel. Cancel on a new entry with content asks first.
   If camera permission is blocked → toast, then 📷 Camera opens the phone camera (draft saved first).
 - 2026-11-29 (v1.8.1): pinching on the in-app camera zoomed the whole page. Now pinch zooms the camera (hardware zoom via applyConstraints where the phone offers it, else digital centre-crop on capture, preview scaled), 1×/2×/5× buttons, zoom label; page zoom blocked (.cam touch-action:none, touchmove preventDefault, iOS gesture* preventDefault, viewport maximum-scale=1).
+- 2026-11-30 (v1.9.0, built while Bobby was in transit in Kuwait): Expenses tab (7 tabs; tab bar scrolls, active tab scrolled into view).
+  Rows in `entries` with kind exp-person | exp-expense | exp-payment (amounts in integer minor units; split = person ids; equal split, leftover
+  cents to first people). 'You' = fixed id `exp-me` so both phones share it. liveEntries() now excludes ANY row with a `kind`.
+  Balances per currency; 'Show balances in' (settings `expShowIn`: 'asis' or a code) converts nets at rates (units per USD) from open.er-api.com
+  (fallback jsdelivr fawazahmed0 currency-api), saved in settings `expFx` (refresh >12 h when online), user overrides in `expFxMine` (e.g. card rate).
+  Converted nets are forced to sum to zero; settle plan = greedy largest debtor → largest creditor. Settle up records exp-payment, pre-filled from plan.
+  Backup journal.json has `expenses` (incl. settleUp and settleUpConverted). Tested with exp.mjs (hand-checked numbers).
