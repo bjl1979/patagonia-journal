@@ -53,10 +53,32 @@ const Trips = (() => {
   async function init() {
     await ensureLegacy(); await load();
     const saved = await DB.setting('currentTrip', null);
-    const now = trips.filter(t => status(t) === 'now').sort((a, b) => b.start.localeCompare(a.start))[0];
+    const now = activeTrip();
     const pick = now || get(saved) || [...trips].sort((a, b) => b.start.localeCompare(a.start))[0] || null;
     apply(pick);
     if (!now) await showHome();                           // no trip on right now → start on My trips
+  }
+  const activeTrip = () => trips.filter(t => status(t) === 'now').sort((a, b) => b.start.localeCompare(a.start))[0];
+
+  // Coming back to the app after a while behaves like opening it fresh: the trip on right now,
+  // else My trips. Never while something is open (editor, camera, entry view, photo, a sheet).
+  const RESUME_AFTER = 2 * 60e3;
+  let hiddenAt = 0;
+  const busy = () => ['#sheet', '#viewSheet', '#cam', '#lightbox', '#viewer'].some(s => !$(s).hidden) ||
+    [...document.querySelectorAll('.chooser-backdrop')].some(el => !el.hidden);
+  async function landOnActive() {
+    await load();
+    const now = activeTrip();
+    if (now) { if (now.id !== current || isHome()) await open(now.id); }
+    else if (!isHome()) await showHome();
+  }
+  function wireResume() {
+    document.addEventListener('visibilitychange', async () => {
+      if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return; }
+      const away = hiddenAt ? Date.now() - hiddenAt : 0; hiddenAt = 0;
+      if (away < RESUME_AFTER || busy()) return;          // a quick app switch doesn't move you
+      await landOnActive();
+    });
   }
 
   // ---------- open / switch ----------
@@ -233,6 +255,7 @@ const Trips = (() => {
   }
 
   function wire() {
+    wireResume();
     $('#tripsBtn').addEventListener('click', showHome);
     $('#homeGear').addEventListener('click', () => { if (!current) return toast('Create a trip first'); hideHome(); showView('settings'); });
     $('#tsSave').addEventListener('click', saveSheet);

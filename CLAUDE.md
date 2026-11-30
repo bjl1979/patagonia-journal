@@ -88,3 +88,6 @@ which is how two phones (iPhone + Android) are combined.
   Cover photo: media row kind 'cover' (entryId = trip id, synced like photos) or an existing photo id from the trip; fallback = trip's first photo.
   Editor has a Trip picker (when >1 trip) to move an entry. ⚙ 'This trip' card edits current trip. Backup: all trips or this trip only (journal.json has trips + scope).
   Delete trip = confirm + type DELETE; tombstones its entries, media, plans and own cover. Booklet maker (PDF per trip) planned for AFTER the Patagonia trip.
+- 2026-11-30 (v2.0.1): Bobby: every open should land on the active trip, else My trips. Cold start already did; now also on returning from background
+  after ≥2 min away (trips.js wireResume/landOnActive): trip on now → opens it (if on another trip or home), none → My trips. Skipped while busy
+  (editor, entry view, camera, lightbox, viewer or any .chooser-backdrop sheet open). Short app switches (<2 min) don't move him. Tested in resume.mjs.
