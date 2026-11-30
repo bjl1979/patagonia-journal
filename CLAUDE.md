@@ -91,3 +91,5 @@ which is how two phones (iPhone + Android) are combined.
 - 2026-11-30 (v2.0.1): Bobby: every open should land on the active trip, else My trips. Cold start already did; now also on returning from background
   after ≥2 min away (trips.js wireResume/landOnActive): trip on now → opens it (if on another trip or home), none → My trips. Skipped while busy
   (editor, entry view, camera, lightbox, viewer or any .chooser-backdrop sheet open). Short app switches (<2 min) don't move him. Tested in resume.mjs.
+- 2026-11-30 (v2.0.2): header was wrapping on Bobby's Android (big text): title split 'Day / 1', sync badge 2 lines. Header is now a 2-row grid —
+  row 1: ‹ My trips … ● sync status ⚙ (nowrap); row 2: trip title full width, one line (clamp 20–26px, ellipsis if still too long).
