@@ -100,3 +100,5 @@ which is how two phones (iPhone + Android) are combined.
 - 2026-12-01 (v2.1.0): Bobby's OWN logo ('JOURNAL — MY DAILY LOG', silhouette writing on a hill arc; he made it). Vector-traced (potracer) to icons/logo.svg;
   app icons (192/512/apple-touch/maskable) = figure+arc on #f2f2f0. My trips header is now light #f2f2f0 with the full logo, gear top-right, theme-color
   switches light on home / dark in a trip. Manifest background_color #f2f2f0 (Android splash). Don't redesign the logo — it's his.
+- 2026-12-01 (v2.1.1): Android launch screen still showed the old icon (WebAPK keeps install-time icon). Icon/manifest URLs now ?v=2 so Chrome sees new files;
+  real fix on phone = Chrome's update prompt (can take ~a day) or uninstall + reinstall after 'synced'.
