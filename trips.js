@@ -101,10 +101,11 @@ const Trips = (() => {
   }
 
   // ---------- home screen ----------
-  function hideHome() { $('#tripsHome').hidden = true; document.documentElement.classList.remove('home-open'); coverURLs.forEach(URL.revokeObjectURL); coverURLs = []; }
+  const themeColor = (c) => document.querySelector('meta[name=theme-color]')?.setAttribute('content', c);
+  function hideHome() { $('#tripsHome').hidden = true; document.documentElement.classList.remove('home-open'); themeColor('#14211f'); coverURLs.forEach(URL.revokeObjectURL); coverURLs = []; }
   async function showHome() {
     await renderHome();
-    $('#tripsHome').hidden = false; document.documentElement.classList.add('home-open');
+    $('#tripsHome').hidden = false; document.documentElement.classList.add('home-open'); themeColor('#f2f2f0');
     $('#tripsHome').scrollTop = 0;
   }
   const isHome = () => !$('#tripsHome').hidden;

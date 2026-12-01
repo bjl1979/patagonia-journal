@@ -496,9 +496,13 @@ html.cam-open, html.cam-open body { overflow: hidden; }
 .crumb { background: none; border: 0; padding: 0 0 2px; color: #9fd3d4; font: 600 13px -apple-system, sans-serif; letter-spacing: .02em; cursor: pointer; }
 html.home-open, html.home-open body { overflow: hidden; }
 .trips-home { position: fixed; inset: 0; z-index: 15; background: var(--bg); overflow-y: auto; -webkit-overflow-scrolling: touch; }
-.home-top { background: #14211f; color: #f1efe8; padding: calc(env(safe-area-inset-top, 0px) + 22px) 18px 18px; display: flex; justify-content: space-between; align-items: flex-end; }
-.home-top .eyebrow { opacity: .7; } .home-top h1 { font-size: 28px; margin-top: 2px; }
-.hsub { font-size: 13px; opacity: .75; margin-top: 4px; }
+.home-top { position: relative; background: #f2f2f0; color: #111; padding: calc(env(safe-area-inset-top, 0px) + 26px) 18px 16px;
+  border-bottom: 1px solid rgba(0,0,0,.07); text-align: center; }
+.home-logo { display: block; width: min(68%, 300px); height: auto; margin: 6px auto 18px; }
+.home-title { text-align: left; }
+.home-top h1 { font-size: 26px; margin-top: 2px; }
+.home-top .gear { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 12px); right: 14px; color: #3a403e; }
+.hsub { font-size: 13px; opacity: .7; margin-top: 4px; }
 .trips-list { max-width: 680px; margin: 0 auto; padding: 14px 16px calc(40px + var(--safe-b)); }
 .tcard { border-radius: 18px; overflow: hidden; margin: 0 0 12px; box-shadow: var(--shadow); background: var(--surface); }
 .tcard.cur { outline: 2px solid var(--accent); outline-offset: 2px; }

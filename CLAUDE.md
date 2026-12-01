@@ -97,3 +97,6 @@ which is how two phones (iPhone + Android) are combined.
   shown whenever online, even when the forecast is stale). Pill needs z-index above .loc or taps miss. Tested in wxnow.mjs.
 - 2026-11-30 (v2.0.4): Bobby in Chile saw the weather 'updated' time as Doha-like clock time vs local 5:30. The pill now says 'updated just now / N min ago'
   (no clock time → no time-zone confusion). Sunrise/sunset/hours still show the forecast location's local time.
+- 2026-12-01 (v2.1.0): Bobby's OWN logo ('JOURNAL — MY DAILY LOG', silhouette writing on a hill arc; he made it). Vector-traced (potracer) to icons/logo.svg;
+  app icons (192/512/apple-touch/maskable) = figure+arc on #f2f2f0. My trips header is now light #f2f2f0 with the full logo, gear top-right, theme-color
+  switches light on home / dark in a trip. Manifest background_color #f2f2f0 (Android splash). Don't redesign the logo — it's his.
