@@ -1,5 +1,5 @@
 // Field Journal — offline travel diary. Phase 1: capture. Phase 2 (later): book builder.
-const APP_VERSION = '2.1.2';
+const APP_VERSION = '2.1.3';
 const SPECIES = [
   'Puma', 'Guanaco', 'Andean Condor', "Darwin's Rhea (Ñandú)", 'Huemul', 'Culpeo Fox',
   'South American Grey Fox', 'Patagonian Hog-nosed Skunk', 'Pichi (Armadillo)', 'Magellanic Penguin',
@@ -147,7 +147,7 @@ async function renderAll() {
   const todayKey = dayKey(Date.now(), deviceTZ());
   const td = tripDay(todayKey);
   const name = settings.tripName || 'Field Journal';
-  $('#dayTitle').textContent = !settings.tripStart ? name
+  $('#dayTitle').textContent = document.documentElement.classList.contains('app-settings') ? 'Settings' : !settings.tripStart ? name
     : td && todayKey <= tripEnd() ? `${name} · Day ${td}`
     : settings.tripStart > todayKey ? `${name} · ${Math.ceil((new Date(settings.tripStart) - new Date(todayKey)) / 864e5)} days to go` : name;
 

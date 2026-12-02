@@ -85,6 +85,7 @@ const Trips = (() => {
   async function open(id) {
     await load();
     const t = get(id); if (!t) return;
+    document.documentElement.classList.remove('app-settings');
     apply(t); await DB.setSetting('currentTrip', t.id);
     // past or future trip: show its last day with entries (or its first day) instead of today
     const k = today();
@@ -104,6 +105,7 @@ const Trips = (() => {
   const themeColor = (c) => document.querySelector('meta[name=theme-color]')?.setAttribute('content', c);
   function hideHome() { $('#tripsHome').hidden = true; document.documentElement.classList.remove('home-open'); themeColor('#14211f'); coverURLs.forEach(URL.revokeObjectURL); coverURLs = []; }
   async function showHome() {
+    document.documentElement.classList.remove('app-settings');
     await renderHome();
     $('#tripsHome').hidden = false; document.documentElement.classList.add('home-open'); themeColor('#f2f2f0');
     $('#tripsHome').scrollTop = 0;
@@ -258,7 +260,10 @@ const Trips = (() => {
   function wire() {
     wireResume();
     $('#tripsBtn').addEventListener('click', showHome);
-    $('#homeGear').addEventListener('click', () => { if (!current) return toast('Create a trip first'); hideHome(); showView('settings'); });
+    $('#homeGear').addEventListener('click', () => {
+      document.documentElement.classList.add('app-settings');
+      hideHome(); showView('settings'); $('#dayTitle').textContent = 'Settings';
+    });
     $('#tsSave').addEventListener('click', saveSheet);
     $('#tsCancel').addEventListener('click', () => { $('#tripSheet').hidden = true; });
     $('#tsDelete').addEventListener('click', deleteTrip);

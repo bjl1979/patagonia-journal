@@ -102,3 +102,5 @@ which is how two phones (iPhone + Android) are combined.
   switches light on home / dark in a trip. Manifest background_color #f2f2f0 (Android splash). Don't redesign the logo — it's his.
 - 2026-12-01 (v2.1.1): Android launch screen still showed the old icon (WebAPK keeps install-time icon). Icon/manifest URLs now ?v=2 so Chrome sees new files;
   real fix on phone = Chrome's update prompt (can take ~a day) or uninstall + reinstall after 'synced'.
+- 2026-12-02 (v2.1.3): ⚙ on My trips opened Patagonia's settings. Now html.app-settings mode: title 'Settings', no tabs, no 'This trip' card,
+  no 'this trip only' backup, header ⚙ hidden; '‹ My trips' goes back. Cleared by showHome/open. ⚙ inside a trip unchanged. Tested in appset.mjs.
