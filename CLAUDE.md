@@ -104,3 +104,6 @@ which is how two phones (iPhone + Android) are combined.
   real fix on phone = Chrome's update prompt (can take ~a day) or uninstall + reinstall after 'synced'.
 - 2026-12-02 (v2.1.3): ⚙ on My trips opened Patagonia's settings. Now html.app-settings mode: title 'Settings', no tabs, no 'This trip' card,
   no 'this trip only' backup, header ⚙ hidden; '‹ My trips' goes back. Cleared by showHome/open. ⚙ inside a trip unchanged. Tested in appset.mjs.
+- 2026-12-02 (v2.2.0): Species tab: 'All species | By day' toggle (remembered in localStorage spMode). By day = day cards newest first, tap to
+  expand/collapse (latest day open at first), Expand/Collapse all, per-day ⧉ copy, 'new' badge = first sighting of the trip that day. ⧉ Copy list / Copy all days
+  → plain text (copyText(): clipboard API → execCommand → share sheet). Tested in spday.mjs.
