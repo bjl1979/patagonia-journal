@@ -1,5 +1,5 @@
 // Field Journal — offline travel diary. Phase 1: capture. Phase 2 (later): book builder.
-const APP_VERSION = '2.2.0';
+const APP_VERSION = '2.2.1';
 const SPECIES = [
   'Puma', 'Guanaco', 'Andean Condor', "Darwin's Rhea (Ñandú)", 'Huemul', 'Culpeo Fox',
   'South American Grey Fox', 'Patagonian Hog-nosed Skunk', 'Pichi (Armadillo)', 'Magellanic Penguin',
@@ -336,19 +336,30 @@ function renderMap(fit = false) {
     for (let i = 1; i < list.length; i++) km += haversineKm(list[i - 1], list[i]);
     stops += list.length;
     if (pts.length > 1) L.polyline(pts, { color: colour, weight: 4, opacity: .85, lineJoin: 'round' }).addTo(mapLayer);
+    // arrows halfway along each leg show which way you travelled
+    for (let i = 1; i < list.length; i++) {
+      const a = list[i - 1], b = list[i];
+      if (haversineKm(a, b) < 0.15) continue;
+      const deg = Math.atan2((b.lon - a.lon) * Math.cos((a.lat + b.lat) / 2 * Math.PI / 180), b.lat - a.lat) * 180 / Math.PI;
+      L.marker([(a.lat + b.lat) / 2, (a.lon + b.lon) / 2], { interactive: false, keyboard: false,
+        icon: L.divIcon({ className: 'arrow', html: `<i style="transform:rotate(${deg}deg);border-bottom-color:${colour}"></i>`, iconSize: [14, 14], iconAnchor: [7, 7] }) }).addTo(mapLayer);
+    }
     list.forEach((e, i) => {
       bounds.push([e.lat, e.lon]);
       const photo = (byEntry[e.id] || []).find(m => m.kind === 'photo' && src(m));
+      const first = e === located[0], last = e === located[located.length - 1] && located.length > 1;
+      const isStart = whole ? first : i === 0 && list.length > 1, isEnd = whole ? last : i === list.length - 1 && list.length > 1;
+      const tag = isStart ? '<b class="tag start">Start</b>' : isEnd ? `<b class="tag end">${whole || k === todayKey() ? 'Latest' : 'End'}</b>` : '';
       const icon = whole
-        ? L.divIcon({ className: 'pin', html: `<span class="dot" style="background:${colour}"></span>`, iconSize: [16, 16], iconAnchor: [8, 8] })
-        : L.divIcon({ className: 'pin', html: `<span style="background:${colour}">${i + 1}</span>`, iconSize: [28, 28], iconAnchor: [14, 14] });
+        ? L.divIcon({ className: 'pin', html: `<span class="dot${isStart || isEnd ? ' big' : ''}" style="background:${colour}"></span>${tag}`, iconSize: [16, 16], iconAnchor: [8, 8] })
+        : L.divIcon({ className: 'pin', html: `<span style="background:${colour}">${i + 1}</span>${tag}`, iconSize: [28, 28], iconAnchor: [14, 14] });
       const html = `<div class="pop"><div class="pop-when">${U.esc(dayLabel(k) || fmtDay(k))} · ${fmtTime(e.at, e.tz)}</div>
         ${e.place ? `<div class="pop-place">${U.esc(e.place)}</div>` : ''}
         ${photo ? `<img src="${trackURL(src(photo))}" alt="">` : ''}
         ${e.text ? `<div class="pop-text">${U.esc(e.text.length > 90 ? e.text.slice(0, 90) + '…' : e.text)}</div>` : ''}
         ${(e.species || []).length ? `<div class="pop-sp">${e.species.map(U.esc).join(' · ')}</div>` : ''}
         <button class="btn small" data-open-day="${k}">Open this day</button></div>`;
-      L.marker([e.lat, e.lon], { icon }).bindPopup(html, { maxWidth: 240 }).addTo(mapLayer);
+      L.marker([e.lat, e.lon], { icon, zIndexOffset: isStart || isEnd ? 500 : 0 }).bindPopup(html, { maxWidth: 240 }).addTo(mapLayer);
     });
   });
   // colour key: tap a day to zoom into it

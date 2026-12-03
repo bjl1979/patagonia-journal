@@ -107,3 +107,6 @@ which is how two phones (iPhone + Android) are combined.
 - 2026-12-02 (v2.2.0): Species tab: 'All species | By day' toggle (remembered in localStorage spMode). By day = day cards newest first, tap to
   expand/collapse (latest day open at first), Expand/Collapse all, per-day ⧉ copy, 'new' badge = first sighting of the trip that day. ⧉ Copy list / Copy all days
   → plain text (copyText(): clipboard API → execCommand → share sheet). Tested in spday.mjs.
+- 2026-12-03 (v2.2.1): Bobby thought the map was plotted in reverse. Order was already oldest→newest (sorted by at, grouped by entryDay), but lines had no
+  direction. Added arrows mid-leg (.arrow divIcons, skip legs <150 m) + Start / Latest (or End for past days) tags on first/last stop. NEVER set position on .pin —
+  it overrides .leaflet-marker-icon absolute and detaches markers from the line. Tested in maporder.mjs (shuffled entries).
