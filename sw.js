@@ -1,6 +1,6 @@
 // Offline support: keep the app shell cached so it opens with no signal.
 // Bump CACHE when any app file changes so phones pick up the new version.
-const CACHE = 'field-journal-v34';
+const CACHE = 'field-journal-v35';
 const TILES = 'field-journal-tiles';
 const CORE = ['index.html', 'styles.css', 'app.js', 'db.js', 'utils.js', 'config.js', 'sync.js', 'weather.js', 'spref.js', 'trips.js', 'plans.js', 'camera.js',
   'vendor/leaflet/leaflet.js', 'vendor/leaflet/leaflet.css'];

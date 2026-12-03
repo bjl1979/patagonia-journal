@@ -8,7 +8,7 @@ const SpRef = (() => {
   const mem = new Map();                     // key -> { url, title, page, missing, at, hidden }
   let index = [];                            // keys saved on this phone
   const queue = new Set();
-  let running = false, onNew = () => {}, enabled = true;
+  let running = false, onNew = () => {}, enabled = true, lastError = '', lastTry = 0;
 
   async function init(cb) {
     onNew = cb || onNew;
@@ -19,7 +19,7 @@ const SpRef = (() => {
       if (!r) continue;
       mem.set(k, { ...r, blob: undefined, url: r.blob ? URL.createObjectURL(r.blob) : null });
     }
-    window.addEventListener('online', run);
+    window.addEventListener('online', () => run());
   }
 
   const get = (s) => { const r = mem.get(key(s)); return enabled && r && r.url && !r.hidden ? r : null; };
@@ -36,18 +36,26 @@ const SpRef = (() => {
     run();
   }
 
-  async function run() {
-    if (running || !queue.size || !navigator.onLine || !enabled) return;
-    running = true; let got = 0;
-    try {
-      for (const s of [...queue]) {
-        if (!navigator.onLine) break;
-        queue.delete(s);
-        try { if (await fetchOne(s)) got++; } catch (e) { queue.add(s); break; }   // network trouble: try again later
-        if (got && got % 3 === 0) onNew();
-      }
-    } finally { running = false; }
-    if (got) onNew();
+  // One fetch loop at a time; callers share (and can await) the loop that's already going.
+  let current = null;
+  function run() {
+    if (current) return current;
+    if (!queue.size || !navigator.onLine || !enabled) return Promise.resolve();
+    running = true;
+    current = (async () => {
+      let got = 0;
+      try {
+        while (queue.size && navigator.onLine && enabled) {
+          const s = queue.values().next().value; queue.delete(s);
+          lastTry = Date.now();
+          try { if (await fetchOne(s)) { got++; lastError = ''; } }
+          catch (e) { lastError = e.message || String(e); queue.add(s); break; }   // network trouble: try again later
+          if (got && got % 3 === 0) onNew();
+        }
+      } finally { running = false; current = null; }
+      if (got) onNew();
+    })();
+    return current;
   }
 
   // Best page for a species name: the exact article first, then a search.
@@ -58,7 +66,7 @@ const SpRef = (() => {
       return { title: sum.title, page: sum.content_urls?.mobile?.page || `${API}/wiki/${encodeURIComponent(sum.title)}`, img: sum.thumbnail.source };
     for (const q of [`${name} animal`, name]) {
       const j = await fetch(`${API}/w/api.php?action=query&format=json&origin=*&generator=search&gsrnamespace=0&gsrlimit=1` +
-        `&gsrsearch=${encodeURIComponent(q)}&prop=pageimages|info&inprop=url&piprop=thumbnail&pithumbsize=480`).then(r => r.json());
+        `&gsrsearch=${encodeURIComponent(q)}&prop=pageimages|info&inprop=url&piprop=thumbnail&pithumbsize=330`).then(r => { if (!r.ok) throw new Error('Wikipedia search ' + r.status); return r.json(); });
       const p = j?.query?.pages && Object.values(j.query.pages)[0];
       if (p?.thumbnail?.source) return { title: p.title, page: p.fullurl, img: p.thumbnail.source };
     }
@@ -70,9 +78,14 @@ const SpRef = (() => {
     const hit = await lookup(name);
     let rec;
     if (hit) {
-      const res = await fetch(hit.img.replace(/\/(\d+)px-/, '/480px-'));
-      const blob = res.ok ? await res.blob() : null;
-      if (!blob || !blob.type.startsWith('image/')) return false;
+      // Wikimedia serves a fixed set of thumbnail widths (330 is one); fall back to the URL as given
+      let blob = null;
+      for (const u of [...new Set([hit.img.replace(/\/(\d+)px-/, '/330px-'), hit.img])]) {
+        const res = await fetch(u).catch(() => null);
+        if (res?.ok) { const b = await res.blob(); if (b.type.startsWith('image/')) { blob = b; break; } }
+        else lastError = `picture download failed (${res ? res.status : 'no response'})`;
+      }
+      if (!blob) return false;
       rec = { name, title: hit.title, page: hit.page, blob, at: Date.now() };
     } else rec = { name, missing: true, at: Date.now() };
     await save(k, rec);
@@ -93,9 +106,20 @@ const SpRef = (() => {
     onNew();
   }
 
+  // for ⚙ Settings: what's saved and the last problem, plus a manual retry (also retries "not found")
+  function status() {
+    let saved = 0, missing = 0, hidden = 0;
+    for (const r of mem.values()) r.hidden ? hidden++ : r.url ? saved++ : r.missing ? missing++ : 0;
+    return { saved, missing, hidden, waiting: queue.size, lastError, lastTry, running };
+  }
+  async function retryNow(names) {
+    for (const [k, r] of mem) if (r.missing) mem.delete(k);
+    want(names); await run(); return status();
+  }
+
   async function setEnabled(on) {
     enabled = !!on; await DB.setSetting('spRefOn', enabled); onNew();
   }
 
-  return { init, url, get, want, run, hide, setEnabled, isEnabled: () => enabled };
+  return { init, url, get, want, run, hide, setEnabled, status, retryNow, isEnabled: () => enabled };
 })();

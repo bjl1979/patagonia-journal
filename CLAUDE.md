@@ -117,3 +117,7 @@ which is how two phones (iPhone + Android) are combined.
   Workspace can't reach Wikipedia; tested with mocks in spref.mjs.
 - 2026-12-03 (v2.3.1): wantSpeciesPictures() — fetch web pictures for species in ALL trips (not just the open one), skipping species that already have
   Bobby's own ID photo anywhere (case-insensitive); editor skips species with an ID photo in that entry. Tested in spref2.mjs.
+- 2026-12-03 (v2.3.2): Bobby: pictures not added to existing species on his phone (cause unknown — can't reach Wikipedia from workspace). Changes: thumbnails
+  now requested at 330px (Wikimedia standard width; 480 isn't and may be throttled) with fallback to the URL as given; SpRef.run() is one shared awaitable loop;
+  ⚙ Settings shows 'N saved · N not found · last problem: …' (#spRefStatus) + 'Fetch species pictures now' (retries not-found too, toasts result/error).
+  If it still fails, ask Bobby for the status line text. Tested spref.mjs, spref2.mjs, spref3.mjs (429 then recovery).

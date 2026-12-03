@@ -1,5 +1,5 @@
 // Field Journal — offline travel diary. Phase 1: capture. Phase 2 (later): book builder.
-const APP_VERSION = '2.3.1';
+const APP_VERSION = '2.3.2';
 const SPECIES = [
   'Puma', 'Guanaco', 'Andean Condor', "Darwin's Rhea (Ñandú)", 'Huemul', 'Culpeo Fox',
   'South American Grey Fox', 'Patagonian Hog-nosed Skunk', 'Pichi (Armadillo)', 'Magellanic Penguin',
@@ -90,6 +90,16 @@ async function boot() {
   Trips.wire();
   let spT; await SpRef.init(() => { clearTimeout(spT); spT = setTimeout(() => { renderAll(); if (editor) renderChips(); }, 300); });
   $('#spRefOn').checked = SpRef.isEnabled();
+  $('#spRefNow').addEventListener('click', async (e) => {
+    if (!navigator.onLine) return toast('No signal — pictures will download when you are back online');
+    e.target.disabled = true; e.target.textContent = 'Fetching…';
+    const [all, media] = await Promise.all([liveEntries(), liveMediaAll()]);
+    const mine = new Set(media.filter(m => m.kind === 'photo' && m.species).map(m => m.species.trim().toLowerCase()));
+    const st = await SpRef.retryNow([...new Set(all.flatMap(x => x.species || []))].filter(s => !mine.has(s.trim().toLowerCase())));
+    e.target.disabled = false; e.target.textContent = 'Fetch species pictures now';
+    renderSpRefStatus(); renderAll();
+    toast(st.lastError ? 'Problem: ' + st.lastError : `${st.saved} species picture${st.saved === 1 ? '' : 's'} on this phone`, 4000);
+  });
   $('#spRefOn').addEventListener('change', (e) => SpRef.setEnabled(e.target.checked).then(() => e.target.checked && wantSpeciesPictures()));
   await Trips.init();
   await renderAll();
@@ -125,6 +135,12 @@ function renderSyncState(st) {
   }
 }
 
+function renderSpRefStatus() {
+  const st = SpRef.status(), el = $('#spRefStatus'); if (!el) return;
+  el.textContent = `${st.saved} saved · ${st.missing} not found on Wikipedia${st.hidden ? ` · ${st.hidden} removed` : ''}${st.waiting ? ` · ${st.waiting} waiting for signal` : ''}` +
+    (st.lastError ? ` · last problem: ${st.lastError}` : '');
+}
+
 function showView(v) {
   if (v === 'plans' && $('#view-plans').classList.contains('active')) return Plans.home();   // tap again → list of sections
   $$('.tab').forEach(t => t.classList.toggle('active', t.dataset.view === v));
@@ -134,7 +150,7 @@ function showView(v) {
   if (v === 'plans') Plans.render();
   if (v === 'map') showMap();
   if (v === 'weather') { renderWeather(); updateWeather({ force: false }); }
-  if (v === 'settings') renderStorage();
+  if (v === 'settings') { renderStorage(); renderSpRefStatus(); }
 }
 
 // ---------------- rendering ----------------
