@@ -1,5 +1,5 @@
 // Field Journal — offline travel diary. Phase 1: capture. Phase 2 (later): book builder.
-const APP_VERSION = '2.2.1';
+const APP_VERSION = '2.3.0';
 const SPECIES = [
   'Puma', 'Guanaco', 'Andean Condor', "Darwin's Rhea (Ñandú)", 'Huemul', 'Culpeo Fox',
   'South American Grey Fox', 'Patagonian Hog-nosed Skunk', 'Pichi (Armadillo)', 'Magellanic Penguin',
@@ -88,6 +88,9 @@ async function boot() {
   Cam.wire(useSystemCamera);
   await WX.loadDays();
   Trips.wire();
+  let spT; await SpRef.init(() => { clearTimeout(spT); spT = setTimeout(() => { renderAll(); if (editor) renderChips(); }, 300); });
+  $('#spRefOn').checked = SpRef.isEnabled();
+  $('#spRefOn').addEventListener('change', (e) => SpRef.setEnabled(e.target.checked).then(() => e.target.checked && SpRef.want([...new Set((lastData.entries || []).flatMap(x => x.species || []))])));
   await Trips.init();
   await renderAll();
   Sync.init(async () => { await Trips.refresh(); renderAll(); setTimeout(() => updateWeather(), 1500); });
@@ -157,6 +160,7 @@ async function renderAll() {
   renderCalendar(entries, byEntry);
   if ($('#view-map').classList.contains('active')) renderMap(); else mapStale = true;
   renderSpecies(entries, media);
+  SpRef.want([...new Set(entries.flatMap(e => e.species || []))]);
   renderBackupInfo(entries.length);
   renderSyncState(Sync.state);
   if ($('#view-plans').classList.contains('active')) Plans.render();
@@ -260,7 +264,7 @@ function renderTimeline(entries, byEntry) {
       ${e.text ? `<p class="text">${U.esc(e.text)}</p>` : ''}
       ${photos.length ? `<div class="thumbs">${photos.map(p => `<img src="${trackURL(src(p))}" alt="" loading="lazy">`).join('')}</div>` : ''}
       ${audio.map(a => a.blob ? `<audio controls preload="none" src="${trackURL(a.blob)}"></audio>` : '<p class="muted small">🎙 voice note downloading…</p>').join('')}
-      ${(e.species || []).length ? `<div class="chips tags">${e.species.map(s => { const p = idPhoto(s); return `<span class="chip${p ? ' has-av' : ''}">${p ? `<img class="av" src="${trackURL(src(p))}" alt="">` : ''}${U.esc(s)}</span>`; }).join('')}</div>` : ''}
+      ${(e.species || []).length ? `<div class="chips tags">${e.species.map(s => { const p = idPhoto(s), w = !p && SpRef.url(s); return `<span class="chip${p || w ? ' has-av' : ''}">${p ? `<img class="av" src="${trackURL(src(p))}" alt="">` : w ? `<img class="av web" src="${w}" alt="">` : ''}${U.esc(s)}</span>`; }).join('')}</div>` : ''}
     </article>`;
   }
   el.innerHTML = html;
@@ -556,7 +560,9 @@ function renderSpecies(entries, media = []) {
   }
   const el = $('#speciesList');
   if (!tally.size) { el.innerHTML = `<div class="empty"><h2>No sightings yet</h2><p>Tag species on any entry and your life list builds itself here. Tap 📷 on a species tag to add an ID photo.</p></div>`; return; }
-  const thumb = (s) => { const ph = idPhotos[s] || []; return ph.length ? `<img class="sp-thumb" src="${trackURL(src(ph[0]))}" alt="">` : '<span class="sp-thumb none">🐾</span>'; };
+  const thumb = (s) => { const ph = idPhotos[s] || [], w = SpRef.url(s);
+    return ph.length ? `<img class="sp-thumb" src="${trackURL(src(ph[0]))}" alt="">`
+      : w ? `<span class="sp-thumb web"><img src="${w}" alt=""><i>web</i></span>` : '<span class="sp-thumb none">🐾</span>'; };
   const dayName = (k) => { const l = dayLabel(k); const d = new Date(k + 'T12:00:00').toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' }); return l ? `${l} · ${d}` : d; };
   const dayKeys = [...days.keys()].sort().reverse();      // newest first
   if (!spDaysSeen) { spDaysSeen = true; if (dayKeys[0]) spOpen.add(dayKeys[0]); }
@@ -628,8 +634,20 @@ async function copyText(text, done = 'Copied') {
 let speciesGallery = {};
 function openGallery(species) {
   const list = speciesGallery[species] || [];
-  if (!list.length) { toast('No ID photos yet — open an entry and tap 📷 on this species'); return; }
   const v = $('#viewer');
+  if (!list.length) {
+    const r = SpRef.get(species);
+    if (!r) { toast('No ID photos yet — open an entry and tap 📷 on this species'); return; }
+    v.innerHTML = `<div class="viewer-head"><strong>${U.esc(species)}</strong><button class="link" id="viewerClose">Close</button></div>
+      <div class="viewer-ref"><img src="${r.url}" alt=""><p class="muted small">Reference picture from Wikipedia · ${U.esc(r.title || species)}${navigator.onLine && r.page ? ` · <a href="${U.esc(r.page)}" target="_blank" rel="noopener">open article</a>` : ''}</p>
+      <p class="muted small">Your own ID photo replaces it — open an entry and tap 📷 on this species.</p>
+      <button class="btn small" id="refWrong">Wrong picture? Remove it</button></div>`;
+    v.hidden = false; document.documentElement.classList.add('sheet-open');
+    const close = () => { v.hidden = true; v.innerHTML = ''; document.documentElement.classList.remove('sheet-open'); };
+    $('#viewerClose').addEventListener('click', close);
+    $('#refWrong').addEventListener('click', async () => { await SpRef.hide(species); close(); toast('Removed — it won\'t be fetched again'); });
+    return;
+  }
   v.innerHTML = `<div class="viewer-head"><strong>${U.esc(species)}</strong><button class="link" id="viewerClose">Close</button></div>
     <div class="viewer-grid">${list.map(m => `<figure><img data-id="${m.id}" src="${trackURL(src(m))}" alt=""><figcaption>${new Date(m.takenAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</figcaption></figure>`).join('')}</div>`;
   v.hidden = false; document.documentElement.classList.add('sheet-open');
@@ -712,12 +730,14 @@ async function openView(id) {
       : `<div class="v-audio"><div class="v-audio-l">🎙 Voice note downloading…</div></div>`).join('')}
     ${(e.species || []).length ? `<h3 class="v-h">Species</h3><div class="v-species">${e.species.map(s => {
       const p = idPhoto(s), gi = p ? gallery.indexOf(p) : -1;
-      return `<button class="v-sp"${gi >= 0 ? ` data-g="${gi}"` : ''}>${p ? `<img src="${u(src(p))}" alt="">` : '<span class="v-sp-none">🐾</span>'}<span>${U.esc(s)}</span></button>`;
+      const w = !p && SpRef.url(s);
+      return `<button class="v-sp"${gi >= 0 ? ` data-g="${gi}"` : w ? ` data-ref="${U.esc(s)}"` : ''}>${p ? `<img src="${u(src(p))}" alt="">` : w ? `<span class="web"><img src="${w}" alt=""><i>web</i></span>` : '<span class="v-sp-none">🐾</span>'}<span>${U.esc(s)}</span></button>`;
     }).join('')}</div>` : ''}
     ${!e.text && !media.length && !(e.species || []).length ? '<p class="muted">This entry is empty.</p>' : ''}
     <p class="v-foot">${e.device ? 'Logged on ' + U.esc(e.device) : ''}${e.updated && e.updated - (e.created || e.at) > 60000 ? ' · edited ' + new Date(e.updated).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : ''}</p>
     <button class="btn wide" id="viewEdit2">✎ Edit entry</button>`;
   $$('#viewBody [data-g]').forEach(b => b.addEventListener('click', () => openLightbox(+b.dataset.g)));
+  $$('#viewBody [data-ref]').forEach(b => b.addEventListener('click', () => openGallery(b.dataset.ref)));
   $('#viewEdit2').addEventListener('click', editFromView);
   $('#viewSheet').hidden = false;
   $('#viewSheet .sheet-body').scrollTop = 0;
@@ -1035,11 +1055,13 @@ function addSpecies(name) {
 
 async function renderChips() {
   const ed = editor;
+  SpRef.want(ed.entry.species);
   $('#speciesChips').innerHTML = ed.entry.species.map((s, i) => {
     const p = liveMedia().find(m => m.species === s);
     const pu = p && src(p) ? URL.createObjectURL(src(p)) : null;
     if (pu) ed.editorURLs.push(pu);
-    return `<span class="sp-chip"><button class="sp-cam${p ? ' has' : ''}" data-s="${U.esc(s)}" aria-label="ID photo for ${U.esc(s)}">${pu ? `<img src="${pu}" alt="">` : '📷'}</button>
+    const w = !pu && SpRef.url(s);
+    return `<span class="sp-chip"><button class="sp-cam${p ? ' has' : w ? ' web' : ''}" data-s="${U.esc(s)}" aria-label="ID photo for ${U.esc(s)}">${pu ? `<img src="${pu}" alt="">` : w ? `<img src="${w}" alt=""><b>📷</b>` : '📷'}</button>
       <span class="sp-name">${U.esc(s)}</span><button class="sp-x" data-i="${i}" aria-label="Remove ${U.esc(s)}">✕</button></span>`;
   }).join('');
   $$('#speciesChips .sp-x').forEach(b => b.addEventListener('click', () => {

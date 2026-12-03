@@ -110,3 +110,8 @@ which is how two phones (iPhone + Android) are combined.
 - 2026-12-03 (v2.2.1): Bobby thought the map was plotted in reverse. Order was already oldest→newest (sorted by at, grouped by entryDay), but lines had no
   direction. Added arrows mid-leg (.arrow divIcons, skip legs <150 m) + Start / Latest (or End for past days) tags on first/last stop. NEVER set position on .pin —
   it overrides .leaflet-marker-icon absolute and detaches markers from the line. Tested in maporder.mjs (shuffled entries).
+- 2026-12-03 (v2.3.0): web reference pictures for species (spref.js). Wikipedia REST summary (exact title, follows redirects) → else search '<name> animal'
+  then '<name>' (pageimages 480px); blob saved per phone in settings 'spref:<lowercase name>' + 'spRefIndex' (NOT synced). Queued on render/editor; fetched when online
+  ('online' event). Priority: own ID photo > web picture (marked 'WEB' / dashed avatar / 📷 badge in editor). Viewer shows credit + 'Wrong picture? Remove it' (hidden,
+  never refetched). No picture found → retry after 7 days. ⚙ Settings checkbox 'Show web pictures of species' (spRefOn). Not for the book — Bobby's own photos only.
+  Workspace can't reach Wikipedia; tested with mocks in spref.mjs.
