@@ -115,3 +115,5 @@ which is how two phones (iPhone + Android) are combined.
   ('online' event). Priority: own ID photo > web picture (marked 'WEB' / dashed avatar / 📷 badge in editor). Viewer shows credit + 'Wrong picture? Remove it' (hidden,
   never refetched). No picture found → retry after 7 days. ⚙ Settings checkbox 'Show web pictures of species' (spRefOn). Not for the book — Bobby's own photos only.
   Workspace can't reach Wikipedia; tested with mocks in spref.mjs.
+- 2026-12-03 (v2.3.1): wantSpeciesPictures() — fetch web pictures for species in ALL trips (not just the open one), skipping species that already have
+  Bobby's own ID photo anywhere (case-insensitive); editor skips species with an ID photo in that entry. Tested in spref2.mjs.

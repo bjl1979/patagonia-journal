@@ -1,5 +1,5 @@
 // Field Journal — offline travel diary. Phase 1: capture. Phase 2 (later): book builder.
-const APP_VERSION = '2.3.0';
+const APP_VERSION = '2.3.1';
 const SPECIES = [
   'Puma', 'Guanaco', 'Andean Condor', "Darwin's Rhea (Ñandú)", 'Huemul', 'Culpeo Fox',
   'South American Grey Fox', 'Patagonian Hog-nosed Skunk', 'Pichi (Armadillo)', 'Magellanic Penguin',
@@ -90,7 +90,7 @@ async function boot() {
   Trips.wire();
   let spT; await SpRef.init(() => { clearTimeout(spT); spT = setTimeout(() => { renderAll(); if (editor) renderChips(); }, 300); });
   $('#spRefOn').checked = SpRef.isEnabled();
-  $('#spRefOn').addEventListener('change', (e) => SpRef.setEnabled(e.target.checked).then(() => e.target.checked && SpRef.want([...new Set((lastData.entries || []).flatMap(x => x.species || []))])));
+  $('#spRefOn').addEventListener('change', (e) => SpRef.setEnabled(e.target.checked).then(() => e.target.checked && wantSpeciesPictures()));
   await Trips.init();
   await renderAll();
   Sync.init(async () => { await Trips.refresh(); renderAll(); setTimeout(() => updateWeather(), 1500); });
@@ -160,7 +160,7 @@ async function renderAll() {
   renderCalendar(entries, byEntry);
   if ($('#view-map').classList.contains('active')) renderMap(); else mapStale = true;
   renderSpecies(entries, media);
-  SpRef.want([...new Set(entries.flatMap(e => e.species || []))]);
+  wantSpeciesPictures();
   renderBackupInfo(entries.length);
   renderSyncState(Sync.state);
   if ($('#view-plans').classList.contains('active')) Plans.render();
@@ -536,6 +536,13 @@ function renderCalendar(entries, byEntry) {
       ${bestText ? `<div class="row2">Best day: <b>${U.esc(bestText)}</b></div>` : ''}
     </div>`;
   $$('#calendar .cell').forEach(c => c.addEventListener('click', () => { selectDay(c.dataset.k); showView('timeline'); }));
+}
+
+// Web pictures for every species in every trip, skipping ones you already have your own ID photo of
+async function wantSpeciesPictures() {
+  const [all, media] = await Promise.all([liveEntries(), liveMediaAll()]);
+  const mine = new Set(media.filter(m => m.kind === 'photo' && m.species).map(m => m.species.trim().toLowerCase()));
+  SpRef.want([...new Set(all.flatMap(e => e.species || []))].filter(s => !mine.has(s.trim().toLowerCase())));
 }
 
 let spMode = (() => { try { return localStorage.getItem('spMode') || 'all'; } catch (e) { return 'all'; } })();
@@ -1055,7 +1062,7 @@ function addSpecies(name) {
 
 async function renderChips() {
   const ed = editor;
-  SpRef.want(ed.entry.species);
+  SpRef.want(ed.entry.species.filter(s => !liveMedia().some(m => m.species === s)));
   $('#speciesChips').innerHTML = ed.entry.species.map((s, i) => {
     const p = liveMedia().find(m => m.species === s);
     const pu = p && src(p) ? URL.createObjectURL(src(p)) : null;
