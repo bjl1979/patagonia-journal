@@ -1,5 +1,5 @@
 // Field Journal — offline travel diary. Phase 1: capture. Phase 2 (later): book builder.
-const APP_VERSION = '2.3.2';
+const APP_VERSION = '2.4.0';
 const SPECIES = [
   'Puma', 'Guanaco', 'Andean Condor', "Darwin's Rhea (Ñandú)", 'Huemul', 'Culpeo Fox',
   'South American Grey Fox', 'Patagonian Hog-nosed Skunk', 'Pichi (Armadillo)', 'Magellanic Penguin',
@@ -561,6 +561,7 @@ async function wantSpeciesPictures() {
   SpRef.want([...new Set(all.flatMap(e => e.species || []))].filter(s => !mine.has(s.trim().toLowerCase())));
 }
 
+let spQuery = '', spLast = [[], []], speciesEntries = {};
 let spMode = (() => { try { return localStorage.getItem('spMode') || 'all'; } catch (e) { return 'all'; } })();
 const spOpen = new Set();          // days expanded in "By day"
 let spDaysSeen = false;            // first render opens the latest day
@@ -570,6 +571,9 @@ function renderSpecies(entries, media = []) {
   for (const m of media) if (m.kind === 'photo' && m.species && live.has(m.entryId)) (idPhotos[m.species] ||= []).push(m);
   Object.values(idPhotos).forEach(l => l.sort((a, b) => b.takenAt - a.takenAt));
   speciesGallery = idPhotos;
+  speciesEntries = {};
+  for (const e of entries) for (const sp of e.species || []) (speciesEntries[sp] ||= []).push(e);
+  Object.values(speciesEntries).forEach(l => l.sort((a, b) => b.at - a.at));
   const tally = new Map(), days = new Map();
   for (const e of [...entries].sort((a, b) => a.at - b.at)) {
     const k = dayKey(e.at, e.tz);
@@ -581,8 +585,8 @@ function renderSpecies(entries, media = []) {
       x.n++; if (e.place) x.places.add(e.place); d.set(s, x); days.set(k, d);
     }
   }
-  const el = $('#speciesList');
-  if (!tally.size) { el.innerHTML = `<div class="empty"><h2>No sightings yet</h2><p>Tag species on any entry and your life list builds itself here. Tap 📷 on a species tag to add an ID photo.</p></div>`; return; }
+  const box = $('#speciesList');
+  if (!tally.size) { box.innerHTML = `<div class="empty"><h2>No sightings yet</h2><p>Tag species on any entry and your life list builds itself here. Tap 📷 on a species tag to add an ID photo.</p></div>`; return; }
   const thumb = (s) => { const ph = idPhotos[s] || [], w = SpRef.url(s);
     return ph.length ? `<img class="sp-thumb" src="${trackURL(src(ph[0]))}" alt="">`
       : w ? `<span class="sp-thumb web"><img src="${w}" alt=""><i>web</i></span>` : '<span class="sp-thumb none">🐾</span>'; };
@@ -599,26 +603,37 @@ function renderSpecies(entries, media = []) {
   const listText = () => `${trip} — ${tally.size} species\n\n` + [...tally.entries()].sort((a, b) => a[0].localeCompare(b[0]))
     .map(([s, t], i) => `${i + 1}. ${s} — ${t.n} sighting${t.n > 1 ? 's' : ''}, first ${dayLabel(t.firstDay) || fmtDay(t.firstDay)}${t.first.place ? ' (' + t.first.place + ')' : ''}`).join('\n');
 
+  if (!$('#spSearch')) {
+    box.innerHTML = `<div class="sp-search"><input id="spSearch" type="search" placeholder="Search species" autocomplete="off" enterkeyhint="search"><button id="spClear" aria-label="Clear search" hidden>×</button></div><div id="spBody"></div>`;
+    $('#spSearch').addEventListener('input', (ev) => { spQuery = ev.target.value; $('#spClear').hidden = !spQuery; renderSpecies(...spLast); });
+    $('#spClear').addEventListener('click', () => { spQuery = ''; $('#spSearch').value = ''; $('#spClear').hidden = true; renderSpecies(...spLast); $('#spSearch').focus(); });
+  }
+  spLast = [entries, media];
+  $('#spSearch').value = spQuery; $('#spClear').hidden = !spQuery;
+  const el = $('#spBody');
+  const q = spQuery.trim().toLowerCase(), match = (sp) => !q || sp.toLowerCase().includes(q);
   const bar = `<div class="sp-bar">
     <div class="seg" role="group" aria-label="Species view"><button data-m="all"${spMode === 'all' ? ' class="on"' : ''}>All species</button><button data-m="day"${spMode === 'day' ? ' class="on"' : ''}>By day</button></div>
     <button class="btn small" id="spCopy">⧉ Copy ${spMode === 'day' ? 'all days' : 'list'}</button></div>`;
   let body;
   if (spMode === 'day') {
+    const shownDays = dayKeys.filter(k => [...days.get(k).keys()].some(match));
     const allOpen = dayKeys.every(k => spOpen.has(k));
-    body = `<div class="sp-meta"><span class="muted">${tally.size} species · ${dayKeys.length} day${dayKeys.length > 1 ? 's' : ''}</span>
-      <button class="link small" id="spToggleAll">${allOpen ? 'Collapse all' : 'Expand all'}</button></div>` +
-      dayKeys.map(k => { const d = days.get(k), open = spOpen.has(k);
+    body = (q ? (shownDays.length ? '' : `<p class="muted sp-none">No species match “${U.esc(spQuery)}”</p>`) : `<div class="sp-meta"><span class="muted">${tally.size} species · ${dayKeys.length} day${dayKeys.length > 1 ? 's' : ''}</span>
+      <button class="link small" id="spToggleAll">${allOpen ? 'Collapse all' : 'Expand all'}</button></div>`) +
+      shownDays.map(k => { const d = days.get(k), open = q || spOpen.has(k);
         const nNew = [...d.keys()].filter(s => tally.get(s).firstDay === k).length;
         return `<div class="sp-day${open ? ' open' : ''}" data-k="${k}">
           <div class="sp-dhead"><button class="sp-dtoggle" aria-expanded="${open}"><span class="chev">›</span>
             <span class="t">${U.esc(dayName(k))}</span><span class="c">${d.size} species${nNew ? ` · <b>${nNew} new</b>` : ''}</span></button>
             <button class="sp-dcopy" aria-label="Copy this day">⧉</button></div>
-          ${open ? `<div class="sp-dbody">${[...d.entries()].sort((a, b) => b[1].n - a[1].n || a[0].localeCompare(b[0])).map(([s, x]) =>
+          ${open ? `<div class="sp-dbody">${[...d.entries()].filter(([sp]) => match(sp)).sort((a, b) => b[1].n - a[1].n || a[0].localeCompare(b[0])).map(([s, x]) =>
             `<div class="sp-row" data-s="${U.esc(s)}">${thumb(s)}<div class="sp-info"><div class="n">${U.esc(s)}${tally.get(s).firstDay === k ? ' <span class="sp-new">new</span>' : ''}</div>
              <div class="d">${x.places.size ? U.esc([...x.places].join(', ')) : '&nbsp;'}</div></div><span class="sp-count">${x.n}</span></div>`).join('')}</div>` : ''}
         </div>`; }).join('');
   } else {
-    body = `<p class="muted">${tally.size} species logged</p>` + [...tally.entries()]
+    const hits = [...tally.entries()].filter(([sp]) => match(sp));
+    body = (q ? `<p class="muted">${hits.length ? `${hits.length} of ${tally.size} species` : `No species match “${U.esc(spQuery)}”`}</p>` : `<p class="muted">${tally.size} species logged</p>`) + hits
       .sort((a, b) => b[1].n - a[1].n || a[0].localeCompare(b[0]))
       .map(([s, t]) => {
         const k = t.firstDay, td = tripDay(k), ph = idPhotos[s] || [];
@@ -631,6 +646,11 @@ function renderSpecies(entries, media = []) {
   el.innerHTML = bar + body;
   el.querySelectorAll('.sp-row').forEach(r => r.addEventListener('click', () => openGallery(r.dataset.s)));
   const again = () => renderSpecies(entries, media);
+  if (q) return wireSpeciesBar(el, again, allDaysText, listText, dayKeys, trip, dayText);
+  wireSpeciesBar(el, again, allDaysText, listText, dayKeys, trip, dayText);
+}
+
+function wireSpeciesBar(el, again, allDaysText, listText, dayKeys, trip, dayText) {
   el.querySelectorAll('.sp-bar .seg button').forEach(b => b.addEventListener('click', () => {
     spMode = b.dataset.m; try { localStorage.setItem('spMode', spMode); } catch (e) {} again(); }));
   $('#spCopy').addEventListener('click', () => copyText(spMode === 'day' ? allDaysText() : listText(), spMode === 'day' ? 'All days copied' : 'Species list copied'));
@@ -657,30 +677,36 @@ async function copyText(text, done = 'Copied') {
 let speciesGallery = {};
 function openGallery(species) {
   const list = speciesGallery[species] || [];
+  const seen = speciesEntries[species] || [];
+  const r = !list.length && SpRef.get(species);
   const v = $('#viewer');
-  if (!list.length) {
-    const r = SpRef.get(species);
-    if (!r) { toast('No ID photos yet — open an entry and tap 📷 on this species'); return; }
-    v.innerHTML = `<div class="viewer-head"><strong>${U.esc(species)}</strong><button class="link" id="viewerClose">Close</button></div>
-      <div class="viewer-ref"><img src="${r.url}" alt=""><p class="muted small">Reference picture from Wikipedia · ${U.esc(r.title || species)}${navigator.onLine && r.page ? ` · <a href="${U.esc(r.page)}" target="_blank" rel="noopener">open article</a>` : ''}</p>
-      <p class="muted small">Your own ID photo replaces it — open an entry and tap 📷 on this species.</p>
-      <button class="btn small" id="refWrong">Wrong picture? Remove it</button></div>`;
-    v.hidden = false; document.documentElement.classList.add('sheet-open');
-    const close = () => { v.hidden = true; v.innerHTML = ''; document.documentElement.classList.remove('sheet-open'); };
-    $('#viewerClose').addEventListener('click', close);
-    $('#refWrong').addEventListener('click', async () => { await SpRef.hide(species); close(); toast('Removed — it won\'t be fetched again'); });
-    return;
-  }
+  const photos = list.length
+    ? `<div class="viewer-grid">${list.map(m => `<figure><img data-id="${m.id}" src="${trackURL(src(m))}" alt=""><figcaption>${new Date(m.takenAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</figcaption></figure>`).join('')}</div>`
+    : r ? `<div class="viewer-ref"><img src="${r.url}" alt=""><p class="muted small">Reference picture from Wikipedia · ${U.esc(r.title || species)}${navigator.onLine && r.page ? ` · <a href="${U.esc(r.page)}" target="_blank" rel="noopener">open article</a>` : ''}</p>
+        <p class="muted small">Your own ID photo replaces it — open an entry below and tap 📷 on this species.</p>
+        <button class="btn small" id="refWrong">Wrong picture? Remove it</button></div>`
+    : `<p class="muted small viewer-nophoto">No ID photo yet — open an entry below and tap 📷 on this species.</p>`;
+  const rows = seen.map(e => {
+    const k = entryDay(e), td = tripDay(k);
+    const when = `${td ? 'Day ' + td + ' · ' : ''}${new Date(k + 'T12:00:00').toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })} · ${fmtTime(e.at, e.tz)}`;
+    const text = (e.text || '').trim().replace(/\s+/g, ' ');
+    return `<button class="seen-row" data-id="${e.id}"><span class="w">${U.esc(when)}</span>
+      ${e.place ? `<span class="p">📍 ${U.esc(e.place)}</span>` : ''}${text ? `<span class="x">${U.esc(text.length > 90 ? text.slice(0, 90) + '…' : text)}</span>` : ''}<span class="go">›</span></button>`;
+  }).join('');
   v.innerHTML = `<div class="viewer-head"><strong>${U.esc(species)}</strong><button class="link" id="viewerClose">Close</button></div>
-    <div class="viewer-grid">${list.map(m => `<figure><img data-id="${m.id}" src="${trackURL(src(m))}" alt=""><figcaption>${new Date(m.takenAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</figcaption></figure>`).join('')}</div>`;
+    ${photos}
+    <div class="seen"><h3>Seen in ${seen.length} entr${seen.length === 1 ? 'y' : 'ies'}</h3>${rows || '<p class="muted small">No entries on this trip.</p>'}</div>`;
   v.hidden = false; document.documentElement.classList.add('sheet-open');
+  const close = () => { v.hidden = true; v.innerHTML = ''; document.documentElement.classList.remove('sheet-open'); };
+  $('#viewerClose').addEventListener('click', close);
+  $('#refWrong')?.addEventListener('click', async () => { await SpRef.hide(species); close(); toast('Removed — it won\'t be fetched again'); });
+  v.querySelectorAll('.seen-row').forEach(b => b.addEventListener('click', () => { close(); openView(b.dataset.id); }));
   // swap previews for full photos from the cloud where the phone copy was freed
   list.filter(m => !m.blob).forEach(async (m) => {
     const full = await Sync.fullBlob(m);
     const img = v.querySelector(`img[data-id="${m.id}"]`);
     if (full && img && full !== m.thumb) img.src = trackURL(full);
   });
-  $('#viewerClose').addEventListener('click', () => { v.hidden = true; v.innerHTML = ''; document.documentElement.classList.remove('sheet-open'); });
 }
 
 function renderBackupInfo(count) {

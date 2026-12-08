@@ -121,3 +121,7 @@ which is how two phones (iPhone + Android) are combined.
   now requested at 330px (Wikimedia standard width; 480 isn't and may be throttled) with fallback to the URL as given; SpRef.run() is one shared awaitable loop;
   ⚙ Settings shows 'N saved · N not found · last problem: …' (#spRefStatus) + 'Fetch species pictures now' (retries not-found too, toasts result/error).
   If it still fails, ask Bobby for the status line text. Tested spref.mjs, spref2.mjs, spref3.mjs (429 then recovery).
+- 2026-12-08 (v2.4.0): Species search (#spSearch in a static .sp-search wrapper; only #spBody re-renders so typing keeps focus; filters All and By day —
+  By day shows only matching days, opened, matching rows). Species page (openGallery) now always opens: ID photos / web picture / 'no ID photo yet', then
+  'Seen in N entries' rows (Day · date · time, place, text snippet; newest first) → tap closes viewer and openView(id). speciesEntries built in renderSpecies
+  (current trip only). Tests now in scratchpad spsearch.mjs (container was reset; symlink node_modules → npm root -g for playwright ESM import).
