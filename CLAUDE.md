@@ -133,3 +133,4 @@ which is how two phones (iPhone + Android) are combined.
   Tested in scratchpad sppdf.mjs (+ pdftoppm render).
 - 2026-12-09 (v2.5.1): new-species COUNT shown: badge on 'New only' button, summary line ('6 species logged · 5 new' / '5 new species of 6'),
   By day meta, Copy header and PDF header. nNew = species in this trip not logged on earlier trips (ignores search). Per-day 'new' badge now uses the same rule.
+- 2026-12-09 (v2.5.2): 'All' button also shows a count badge (total species this trip), next to 'New only' badge.

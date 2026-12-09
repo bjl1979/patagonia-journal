@@ -1,5 +1,5 @@
 // Field Journal — offline travel diary. Phase 1: capture. Phase 2 (later): book builder.
-const APP_VERSION = '2.5.1';
+const APP_VERSION = '2.5.2';
 const SPECIES = [
   'Puma', 'Guanaco', 'Andean Condor', "Darwin's Rhea (Ñandú)", 'Huemul', 'Culpeo Fox',
   'South American Grey Fox', 'Patagonian Hog-nosed Skunk', 'Pichi (Armadillo)', 'Magellanic Penguin',
@@ -645,7 +645,7 @@ function renderSpecies(entries, media = []) {
 
   const bar = `<div class="sp-bar">
     <div class="seg" role="group" aria-label="Species view"><button data-m="all"${spMode === 'all' ? ' class="on"' : ''}>All species</button><button data-m="day"${spMode === 'day' ? ' class="on"' : ''}>By day</button></div>
-    <div class="seg" role="group" aria-label="Which species"><button data-n="0"${!spNew ? ' class="on"' : ''}>All</button><button data-n="1"${spNew ? ' class="on"' : ''}>New only <span class="cnt">${M.nNew}</span></button></div></div>
+    <div class="seg" role="group" aria-label="Which species"><button data-n="0"${!spNew ? ' class="on"' : ''}>All <span class="cnt">${M.tally.size}</span></button><button data-n="1"${spNew ? ' class="on"' : ''}>New only <span class="cnt">${M.nNew}</span></button></div></div>
     <div class="sp-actions"><button class="btn small" id="spCopy">⧉ Copy</button><button class="btn small" id="spPdf">⤓ PDF</button></div>`;
   let body;
   if (spMode === 'day') {
