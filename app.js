@@ -1,5 +1,5 @@
 // Field Journal — offline travel diary. Phase 1: capture. Phase 2 (later): book builder.
-const APP_VERSION = '2.4.0';
+const APP_VERSION = '2.5.0';
 const SPECIES = [
   'Puma', 'Guanaco', 'Andean Condor', "Darwin's Rhea (Ñandú)", 'Huemul', 'Culpeo Fox',
   'South American Grey Fox', 'Patagonian Hog-nosed Skunk', 'Pichi (Armadillo)', 'Magellanic Penguin',
@@ -159,6 +159,8 @@ async function renderAll() {
   const cur = Trips.current();
   const entries = (await liveEntries()).filter(e => Trips.tripOf(e) === cur).sort((a, b) => b.at - a.at);   // only the trip you're in
   const media = await liveMediaAll();
+  const startMs = settings.tripStart ? Date.parse(settings.tripStart + 'T00:00:00') : Infinity;
+  priorSpecies = new Set((await liveEntries()).filter(e => Trips.tripOf(e) !== cur && e.at < startMs).flatMap(e => (e.species || []).map(x => x.trim().toLowerCase())));
   const byEntry = {};
   for (const m of media) (byEntry[m.entryId] ||= []).push(m);
 
@@ -562,18 +564,23 @@ async function wantSpeciesPictures() {
 }
 
 let spQuery = '', spLast = [[], []], speciesEntries = {};
-let spMode = (() => { try { return localStorage.getItem('spMode') || 'all'; } catch (e) { return 'all'; } })();
+const lsGet = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch (e) { return d; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+let spMode = lsGet('spMode', 'all');            // 'all' | 'day'
+let spNew = lsGet('spNew', '0') === '1';        // New only
+let priorSpecies = new Set();                   // species logged on earlier trips (lowercase)
 const spOpen = new Set();          // days expanded in "By day"
 let spDaysSeen = false;            // first render opens the latest day
-function renderSpecies(entries, media = []) {
+
+// Everything the Species tab shows, after search + New only — also used by Copy and PDF
+function speciesModel(entries, media) {
   const live = new Set(entries.map(e => e.id));
   const idPhotos = {};
   for (const m of media) if (m.kind === 'photo' && m.species && live.has(m.entryId)) (idPhotos[m.species] ||= []).push(m);
   Object.values(idPhotos).forEach(l => l.sort((a, b) => b.takenAt - a.takenAt));
-  speciesGallery = idPhotos;
-  speciesEntries = {};
-  for (const e of entries) for (const sp of e.species || []) (speciesEntries[sp] ||= []).push(e);
-  Object.values(speciesEntries).forEach(l => l.sort((a, b) => b.at - a.at));
+  const seenIn = {};
+  for (const e of entries) for (const sp of e.species || []) (seenIn[sp] ||= []).push(e);
+  Object.values(seenIn).forEach(l => l.sort((a, b) => b.at - a.at));
   const tally = new Map(), days = new Map();
   for (const e of [...entries].sort((a, b) => a.at - b.at)) {
     const k = dayKey(e.at, e.tz);
@@ -585,82 +592,198 @@ function renderSpecies(entries, media = []) {
       x.n++; if (e.place) x.places.add(e.place); d.set(s, x); days.set(k, d);
     }
   }
+  const q = spQuery.trim().toLowerCase();
+  const lifer = (s) => !priorSpecies.has(s.trim().toLowerCase());
+  const okName = (s) => !q || s.toLowerCase().includes(q);
+  // All species: New only = not logged on any earlier trip
+  const list = [...tally.entries()].filter(([s]) => okName(s) && (!spNew || lifer(s)))
+    .sort((a, b) => b[1].n - a[1].n || a[0].localeCompare(b[0]))
+    .map(([s, t]) => ({ s, ...t, lifer: lifer(s) }));
+  // By day: New only = only the day each species was first seen on this trip
+  const dayKeys = [...days.keys()].sort().reverse();
+  const byDay = dayKeys.map(k => ({ k, isNew: (s) => tally.get(s).firstDay === k,
+    rows: [...days.get(k).entries()].filter(([s]) => okName(s) && (!spNew || (tally.get(s).firstDay === k && lifer(s))))
+      .sort((a, b) => b[1].n - a[1].n || a[0].localeCompare(b[0])).map(([s, x]) => ({ s, ...x, isNew: tally.get(s).firstDay === k })),
+    total: days.get(k).size, nNew: [...days.get(k).keys()].filter(s => tally.get(s).firstDay === k).length }));
+  return { idPhotos, seenIn, tally, list, byDay, dayKeys, q, filtered: !!q || spNew };
+}
+
+const spDayName = (k) => { const l = dayLabel(k); const d = new Date(k + 'T12:00:00').toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' }); return l ? `${l} · ${d}` : d; };
+const spFilterNote = (M) => [spNew ? 'new species only (not seen on earlier trips)' : '', M.q ? `matching “${spQuery.trim()}”` : ''].filter(Boolean).join(', ');
+
+function speciesText(M) {
+  const trip = settings.tripName || 'Field Journal', note = spFilterNote(M);
+  if (spMode === 'day') {
+    const days = M.byDay.filter(d => d.rows.length).reverse();
+    return `${trip} — species by day${note ? ' (' + note + ')' : ''}\n\n` + days.map(d => `${spDayName(d.k)} — ${d.rows.length} species\n` +
+      [...d.rows].sort((a, b) => a.s.localeCompare(b.s)).map(r => `• ${r.s}${r.n > 1 ? ' ×' + r.n : ''}${r.isNew ? ' (new)' : ''}${r.places.size ? ' — ' + [...r.places].join(', ') : ''}`).join('\n')).join('\n\n');
+  }
+  return `${trip} — ${M.list.length} species${note ? ' (' + note + ')' : ''}\n\n` + [...M.list].sort((a, b) => a.s.localeCompare(b.s))
+    .map((r, i) => `${i + 1}. ${r.s} — ${r.n} sighting${r.n > 1 ? 's' : ''}, first ${dayLabel(r.firstDay) || fmtDay(r.firstDay)}${r.first.place ? ' (' + r.first.place + ')' : ''}`).join('\n');
+}
+
+function renderSpecies(entries, media = []) {
+  const M = speciesModel(entries, media);
+  speciesGallery = M.idPhotos; speciesEntries = M.seenIn;
   const box = $('#speciesList');
-  if (!tally.size) { box.innerHTML = `<div class="empty"><h2>No sightings yet</h2><p>Tag species on any entry and your life list builds itself here. Tap 📷 on a species tag to add an ID photo.</p></div>`; return; }
-  const thumb = (s) => { const ph = idPhotos[s] || [], w = SpRef.url(s);
-    return ph.length ? `<img class="sp-thumb" src="${trackURL(src(ph[0]))}" alt="">`
-      : w ? `<span class="sp-thumb web"><img src="${w}" alt=""><i>web</i></span>` : '<span class="sp-thumb none">🐾</span>'; };
-  const dayName = (k) => { const l = dayLabel(k); const d = new Date(k + 'T12:00:00').toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' }); return l ? `${l} · ${d}` : d; };
-  const dayKeys = [...days.keys()].sort().reverse();      // newest first
-  if (!spDaysSeen) { spDaysSeen = true; if (dayKeys[0]) spOpen.add(dayKeys[0]); }
-
-  // plain-text versions for Copy
-  const trip = settings.tripName || 'Field Journal';
-  const dayText = (k) => { const d = days.get(k);
-    return `${dayName(k)} — ${d.size} species\n` + [...d.entries()].sort((a, b) => a[0].localeCompare(b[0]))
-      .map(([s, x]) => `• ${s}${x.n > 1 ? ' ×' + x.n : ''}${tally.get(s).firstDay === k ? ' (new)' : ''}${x.places.size ? ' — ' + [...x.places].join(', ') : ''}`).join('\n'); };
-  const allDaysText = () => `${trip} — species by day (${tally.size} species)\n\n` + [...dayKeys].reverse().map(dayText).join('\n\n');
-  const listText = () => `${trip} — ${tally.size} species\n\n` + [...tally.entries()].sort((a, b) => a[0].localeCompare(b[0]))
-    .map(([s, t], i) => `${i + 1}. ${s} — ${t.n} sighting${t.n > 1 ? 's' : ''}, first ${dayLabel(t.firstDay) || fmtDay(t.firstDay)}${t.first.place ? ' (' + t.first.place + ')' : ''}`).join('\n');
-
+  if (!M.tally.size) { box.innerHTML = `<div class="empty"><h2>No sightings yet</h2><p>Tag species on any entry and your life list builds itself here. Tap 📷 on a species tag to add an ID photo.</p></div>`; return; }
   if (!$('#spSearch')) {
     box.innerHTML = `<div class="sp-search"><input id="spSearch" type="search" placeholder="Search species" autocomplete="off" enterkeyhint="search"><button id="spClear" aria-label="Clear search" hidden>×</button></div><div id="spBody"></div>`;
     $('#spSearch').addEventListener('input', (ev) => { spQuery = ev.target.value; $('#spClear').hidden = !spQuery; renderSpecies(...spLast); });
     $('#spClear').addEventListener('click', () => { spQuery = ''; $('#spSearch').value = ''; $('#spClear').hidden = true; renderSpecies(...spLast); $('#spSearch').focus(); });
   }
   spLast = [entries, media];
-  $('#spSearch').value = spQuery; $('#spClear').hidden = !spQuery;
+  if ($('#spSearch').value !== spQuery) $('#spSearch').value = spQuery;
+  $('#spClear').hidden = !spQuery;
   const el = $('#spBody');
-  const q = spQuery.trim().toLowerCase(), match = (sp) => !q || sp.toLowerCase().includes(q);
+  const thumb = (s) => { const ph = M.idPhotos[s] || [], w = SpRef.url(s);
+    return ph.length ? `<img class="sp-thumb" src="${trackURL(src(ph[0]))}" alt="">`
+      : w ? `<span class="sp-thumb web"><img src="${w}" alt=""><i>web</i></span>` : '<span class="sp-thumb none">🐾</span>'; };
+  if (!spDaysSeen) { spDaysSeen = true; if (M.dayKeys[0]) spOpen.add(M.dayKeys[0]); }
+  const none = `<p class="muted sp-none">${M.q ? `No species match “${U.esc(spQuery)}”` : 'No new species'}</p>`;
+
   const bar = `<div class="sp-bar">
     <div class="seg" role="group" aria-label="Species view"><button data-m="all"${spMode === 'all' ? ' class="on"' : ''}>All species</button><button data-m="day"${spMode === 'day' ? ' class="on"' : ''}>By day</button></div>
-    <button class="btn small" id="spCopy">⧉ Copy ${spMode === 'day' ? 'all days' : 'list'}</button></div>`;
+    <div class="seg" role="group" aria-label="Which species"><button data-n="0"${!spNew ? ' class="on"' : ''}>All</button><button data-n="1"${spNew ? ' class="on"' : ''}>New only</button></div></div>
+    <div class="sp-actions"><button class="btn small" id="spCopy">⧉ Copy</button><button class="btn small" id="spPdf">⤓ PDF</button></div>`;
   let body;
   if (spMode === 'day') {
-    const shownDays = dayKeys.filter(k => [...days.get(k).keys()].some(match));
-    const allOpen = dayKeys.every(k => spOpen.has(k));
-    body = (q ? (shownDays.length ? '' : `<p class="muted sp-none">No species match “${U.esc(spQuery)}”</p>`) : `<div class="sp-meta"><span class="muted">${tally.size} species · ${dayKeys.length} day${dayKeys.length > 1 ? 's' : ''}</span>
-      <button class="link small" id="spToggleAll">${allOpen ? 'Collapse all' : 'Expand all'}</button></div>`) +
-      shownDays.map(k => { const d = days.get(k), open = q || spOpen.has(k);
-        const nNew = [...d.keys()].filter(s => tally.get(s).firstDay === k).length;
-        return `<div class="sp-day${open ? ' open' : ''}" data-k="${k}">
-          <div class="sp-dhead"><button class="sp-dtoggle" aria-expanded="${open}"><span class="chev">›</span>
-            <span class="t">${U.esc(dayName(k))}</span><span class="c">${d.size} species${nNew ? ` · <b>${nNew} new</b>` : ''}</span></button>
+    const shown = M.byDay.filter(d => d.rows.length);
+    const allOpen = M.dayKeys.every(k => spOpen.has(k));
+    body = (shown.length ? `<div class="sp-meta"><span class="muted">${spNew ? `New species, on the day first seen` : `${M.tally.size} species · ${M.dayKeys.length} day${M.dayKeys.length > 1 ? 's' : ''}`}</span>
+      ${M.q ? '' : `<button class="link small" id="spToggleAll">${allOpen ? 'Collapse all' : 'Expand all'}</button>`}</div>` : none) +
+      shown.map(d => { const open = M.q || spOpen.has(d.k);
+        return `<div class="sp-day${open ? ' open' : ''}" data-k="${d.k}">
+          <div class="sp-dhead"><button class="sp-dtoggle" aria-expanded="${!!open}"><span class="chev">›</span>
+            <span class="t">${U.esc(spDayName(d.k))}</span><span class="c">${spNew ? `<b>${d.rows.length} new</b>` : `${d.total} species${d.nNew ? ` · <b>${d.nNew} new</b>` : ''}`}</span></button>
             <button class="sp-dcopy" aria-label="Copy this day">⧉</button></div>
-          ${open ? `<div class="sp-dbody">${[...d.entries()].filter(([sp]) => match(sp)).sort((a, b) => b[1].n - a[1].n || a[0].localeCompare(b[0])).map(([s, x]) =>
-            `<div class="sp-row" data-s="${U.esc(s)}">${thumb(s)}<div class="sp-info"><div class="n">${U.esc(s)}${tally.get(s).firstDay === k ? ' <span class="sp-new">new</span>' : ''}</div>
-             <div class="d">${x.places.size ? U.esc([...x.places].join(', ')) : '&nbsp;'}</div></div><span class="sp-count">${x.n}</span></div>`).join('')}</div>` : ''}
+          ${open ? `<div class="sp-dbody">${d.rows.map(r =>
+            `<div class="sp-row" data-s="${U.esc(r.s)}">${thumb(r.s)}<div class="sp-info"><div class="n">${U.esc(r.s)}${r.isNew && !spNew ? ' <span class="sp-new">new</span>' : ''}</div>
+             <div class="d">${r.places.size ? U.esc([...r.places].join(', ')) : '&nbsp;'}</div></div><span class="sp-count">${r.n}</span></div>`).join('')}</div>` : ''}
         </div>`; }).join('');
   } else {
-    const hits = [...tally.entries()].filter(([sp]) => match(sp));
-    body = (q ? `<p class="muted">${hits.length ? `${hits.length} of ${tally.size} species` : `No species match “${U.esc(spQuery)}”`}</p>` : `<p class="muted">${tally.size} species logged</p>`) + hits
-      .sort((a, b) => b[1].n - a[1].n || a[0].localeCompare(b[0]))
-      .map(([s, t]) => {
-        const k = t.firstDay, td = tripDay(k), ph = idPhotos[s] || [];
-        return `<div class="sp-row" data-s="${U.esc(s)}">${thumb(s)}
-          <div class="sp-info"><div class="n">${U.esc(s)}</div>
-          <div class="d">First: ${td ? 'Day ' + td : U.esc(fmtDay(k))}${t.first.place ? ' · ' + U.esc(t.first.place) : ''}${ph.length ? ` · ${ph.length} ID photo${ph.length > 1 ? 's' : ''}` : ''}</div></div>
-          <span class="sp-count">${t.n}</span></div>`;
-      }).join('');
+    const head = M.filtered ? (M.list.length ? `${M.list.length} of ${M.tally.size} species${spNew ? ' · new (not seen on earlier trips)' : ''}` : '') : `${M.tally.size} species logged`;
+    body = (M.list.length ? `<p class="muted">${head}</p>` : none) + M.list.map(r => {
+      const td = tripDay(r.firstDay), ph = M.idPhotos[r.s] || [];
+      return `<div class="sp-row" data-s="${U.esc(r.s)}">${thumb(r.s)}
+        <div class="sp-info"><div class="n">${U.esc(r.s)}</div>
+        <div class="d">First: ${td ? 'Day ' + td : U.esc(fmtDay(r.firstDay))}${r.first.place ? ' · ' + U.esc(r.first.place) : ''}${ph.length ? ` · ${ph.length} ID photo${ph.length > 1 ? 's' : ''}` : ''}</div></div>
+        <span class="sp-count">${r.n}</span></div>`;
+    }).join('');
   }
   el.innerHTML = bar + body;
-  el.querySelectorAll('.sp-row').forEach(r => r.addEventListener('click', () => openGallery(r.dataset.s)));
   const again = () => renderSpecies(entries, media);
-  if (q) return wireSpeciesBar(el, again, allDaysText, listText, dayKeys, trip, dayText);
-  wireSpeciesBar(el, again, allDaysText, listText, dayKeys, trip, dayText);
+  el.querySelectorAll('.sp-row').forEach(r => r.addEventListener('click', () => openGallery(r.dataset.s)));
+  el.querySelectorAll('.sp-bar [data-m]').forEach(b => b.addEventListener('click', () => { spMode = b.dataset.m; lsSet('spMode', spMode); again(); }));
+  el.querySelectorAll('.sp-bar [data-n]').forEach(b => b.addEventListener('click', () => { spNew = b.dataset.n === '1'; lsSet('spNew', spNew ? '1' : '0'); again(); }));
+  $('#spCopy').addEventListener('click', () => copyText(speciesText(M), 'Copied'));
+  $('#spPdf').addEventListener('click', () => askPdf(M));
+  $('#spToggleAll')?.addEventListener('click', () => { const allOpen = M.dayKeys.every(k => spOpen.has(k));
+    M.dayKeys.forEach(k => allOpen ? spOpen.delete(k) : spOpen.add(k)); again(); });
+  el.querySelectorAll('.sp-day').forEach(d => {
+    const k = d.dataset.k, day = M.byDay.find(x => x.k === k);
+    d.querySelector('.sp-dtoggle').addEventListener('click', () => { if (M.q) return; spOpen.has(k) ? spOpen.delete(k) : spOpen.add(k); again(); });
+    d.querySelector('.sp-dcopy').addEventListener('click', () => copyText(`${settings.tripName || 'Field Journal'}\n${spDayName(k)} — ${day.rows.length} species\n` +
+      [...day.rows].sort((a, b) => a.s.localeCompare(b.s)).map(r => `• ${r.s}${r.n > 1 ? ' ×' + r.n : ''}${r.isNew ? ' (new)' : ''}${r.places.size ? ' — ' + [...r.places].join(', ') : ''}`).join('\n'), `${dayLabel(k) || 'Day'} copied`));
+  });
 }
 
-function wireSpeciesBar(el, again, allDaysText, listText, dayKeys, trip, dayText) {
-  el.querySelectorAll('.sp-bar .seg button').forEach(b => b.addEventListener('click', () => {
-    spMode = b.dataset.m; try { localStorage.setItem('spMode', spMode); } catch (e) {} again(); }));
-  $('#spCopy').addEventListener('click', () => copyText(spMode === 'day' ? allDaysText() : listText(), spMode === 'day' ? 'All days copied' : 'Species list copied'));
-  $('#spToggleAll')?.addEventListener('click', () => { const allOpen = dayKeys.every(k => spOpen.has(k));
-    dayKeys.forEach(k => allOpen ? spOpen.delete(k) : spOpen.add(k)); again(); });
-  el.querySelectorAll('.sp-day').forEach(d => {
-    const k = d.dataset.k;
-    d.querySelector('.sp-dtoggle').addEventListener('click', () => { spOpen.has(k) ? spOpen.delete(k) : spOpen.add(k); again(); });
-    d.querySelector('.sp-dcopy').addEventListener('click', () => copyText(`${trip}\n${dayText(k)}`, `${dayLabel(k) || 'Day'} copied`));
-  });
+// ---------- Species PDF (made on the phone, works offline) ----------
+function askPdf(M) {
+  $('#pdfChooser').hidden = false;
+  $('#pdfWith').onclick = () => { $('#pdfChooser').hidden = true; speciesPdf(M, true); };
+  $('#pdfWithout').onclick = () => { $('#pdfChooser').hidden = true; speciesPdf(M, false); };
+  $('#pdfCancel').onclick = () => { $('#pdfChooser').hidden = true; };
+}
+let jsPdfLoading;
+function loadJsPdf() {
+  if (window.jspdf) return Promise.resolve();
+  return jsPdfLoading ||= new Promise((ok, bad) => { const sc = document.createElement('script'); sc.src = 'vendor/jspdf/jspdf.umd.min.js';
+    sc.onload = ok; sc.onerror = () => { jsPdfLoading = null; bad(new Error('PDF maker not available offline yet — open the app once with signal')); }; document.head.appendChild(sc); });
+}
+// square, small JPEG for the PDF
+async function pdfThumb(blob, px = 220) {
+  if (!blob) return null;
+  try {
+    const bmp = await createImageBitmap(blob);
+    const s = Math.min(bmp.width, bmp.height), c = document.createElement('canvas'); c.width = c.height = px;
+    c.getContext('2d').drawImage(bmp, (bmp.width - s) / 2, (bmp.height - s) / 2, s, s, 0, 0, px, px);
+    return c.toDataURL('image/jpeg', 0.82);
+  } catch (e) { return null; }
+}
+async function speciesPdf(M, withPics) {
+  toast('Making PDF…');
+  try { await loadJsPdf(); } catch (e) { toast(e.message, 4000); return; }
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+  const W = 210, H = 297, L = 16, R = W - 16, trip = settings.tripName || 'Field Journal';
+  const clean = (t) => String(t).replace(/[“”]/g, '"').replace(/[‘’]/g, "'").replace(/[^\x20-\x7E\xA0-\xFF—–•…]/g, '');
+  let y = 20, page = 1;
+  const footer = () => { doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(140);
+    doc.text(`${clean(trip)} · species · page ${page}`, W / 2, H - 9, { align: 'center' }); doc.setTextColor(20); };
+  const need = (h) => { if (y + h > H - 16) { footer(); doc.addPage(); page++; y = 18; } };
+  // header
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(22); doc.setTextColor(20); doc.text(clean(trip), L, y); y += 8;
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(11); doc.setTextColor(90);
+  const note = spFilterNote(M);
+  const count = spMode === 'day' ? new Set(M.byDay.flatMap(d => d.rows.map(r => r.s))).size : M.list.length;
+  doc.text(clean(`${spMode === 'day' ? 'Species by day' : 'Species list'} · ${count} species${note ? ' · ' + note : ''}`), L, y); y += 5;
+  doc.setFontSize(9); doc.text(clean(`Made ${new Date().toLocaleDateString([], { day: 'numeric', month: 'long', year: 'numeric' })}`), L, y); y += 4;
+  doc.setDrawColor(200); doc.line(L, y, R, y); y += 7; doc.setTextColor(20);
+
+  const picFor = async (s) => {
+    if (!withPics) return null;
+    const own = (M.idPhotos[s] || [])[0];
+    if (own) return { d: await pdfThumb(own.blob || own.thumb), web: false };
+    const r = SpRef.get(s); if (!r) return null;
+    const b = await fetch(r.url).then(x => x.blob()).catch(() => null);
+    return { d: await pdfThumb(b), web: true };
+  };
+  const PIC = 22;
+  let usedWeb = false;
+  const row = async (name, sub, n, isNew) => {
+    const pic = await picFor(name), h = withPics ? PIC + 4 : (sub ? 14 : 9);
+    need(h);
+    let x = L;
+    if (withPics) {
+      if (pic?.d) { doc.addImage(pic.d, 'JPEG', L, y, PIC, PIC); if (pic.web) { usedWeb = true; doc.setFontSize(6); doc.setTextColor(255); doc.setFillColor(0, 0, 0); doc.rect(L + PIC - 7, y + PIC - 3.6, 7, 3.6, 'F'); doc.text('WEB', L + PIC - 3.5, y + PIC - 1, { align: 'center' }); doc.setTextColor(20); } }
+      else { doc.setFillColor(238, 235, 228); doc.roundedRect(L, y, PIC, PIC, 2, 2, 'F'); }
+      x = L + PIC + 5;
+    }
+    const ty = withPics ? y + 8 : y + 4.5;
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.text(clean(name), x, ty);
+    if (isNew) { const w = doc.getTextWidth(clean(name)); doc.setFontSize(7); doc.setFillColor(200, 120, 50); doc.setTextColor(255); doc.roundedRect(x + w + 2, ty - 3, 9, 4, 1.5, 1.5, 'F'); doc.text('NEW', x + w + 6.5, ty - 0.2, { align: 'center' }); doc.setTextColor(20); }
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5); doc.setTextColor(100);
+    if (sub) doc.text(doc.splitTextToSize(clean(sub), R - x - 14).slice(0, 2), x, ty + 5);
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.setTextColor(20); doc.text(String(n), R, ty, { align: 'right' });
+    y += h;
+  };
+  if (spMode === 'day') {
+    for (const d of [...M.byDay].reverse().filter(d => d.rows.length)) {
+      need(withPics ? 14 + PIC : 22);
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(13); doc.setTextColor(47, 111, 115); doc.text(clean(spDayName(d.k)), L, y);
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(120); doc.text(`${d.rows.length} species`, R, y, { align: 'right' }); doc.setTextColor(20);
+      y += 8;
+      for (const r of [...d.rows].sort((a, b) => a.s.localeCompare(b.s))) await row(r.s, r.places.size ? [...r.places].join(', ') : '', r.n, r.isNew && !spNew);
+      y += 7;
+    }
+  } else {
+    for (const r of [...M.list].sort((a, b) => a.s.localeCompare(b.s))) {
+      const td = tripDay(r.firstDay);
+      await row(r.s, `First seen ${td ? 'Day ' + td + ', ' : ''}${fmtDay(r.firstDay)}${r.first.place ? ' · ' + r.first.place : ''} · ${r.n} sighting${r.n > 1 ? 's' : ''}`, r.n, false);
+    }
+  }
+  if (usedWeb) { need(8); doc.setFont('helvetica', 'italic'); doc.setFontSize(8); doc.setTextColor(120); doc.text('Pictures marked WEB are reference pictures from Wikipedia; the rest are my own ID photos.', L, y + 4); }
+  footer();
+  const blob = doc.output('blob');
+  const fname = `${trip.replace(/[^\w-]+/g, '-').replace(/^-|-$/g, '')}-species${spMode === 'day' ? '-by-day' : ''}${spNew ? '-new' : ''}${withPics ? '' : '-list'}.pdf`;
+  const file = new File([blob], fname, { type: 'application/pdf' });
+  if (navigator.canShare?.({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: fname }); return; } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = fname; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+  toast('PDF saved to Downloads', 3000);
 }
 
 async function copyText(text, done = 'Copied') {

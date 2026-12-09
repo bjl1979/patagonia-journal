@@ -125,3 +125,9 @@ which is how two phones (iPhone + Android) are combined.
   By day shows only matching days, opened, matching rows). Species page (openGallery) now always opens: ID photos / web picture / 'no ID photo yet', then
   'Seen in N entries' rows (Day · date · time, place, text snippet; newest first) → tap closes viewer and openView(id). speciesEntries built in renderSpecies
   (current trip only). Tests now in scratchpad spsearch.mjs (container was reset; symlink node_modules → npm root -g for playwright ESM import).
+- 2026-12-09 (v2.5.0): Species tab refactor — speciesModel() (search + New only) feeds the list, Copy (speciesText) and PDF. 'All | New only' toggle
+  (localStorage spNew): new = not logged on any EARLIER trip (priorSpecies, computed in renderAll from other trips' entries before this trip's start);
+  By day + New only shows each such species on the day first seen. ⤓ PDF → #pdfChooser 'With pictures' / 'Without pictures (list only)'; jsPDF 2.5.2 bundled
+  at vendor/jspdf (lazy-loaded, in sw EXTRA); follows current view/filters; pictures = own ID photo else web picture (marked WEB + footnote); 22 mm square
+  thumbs via canvas; share sheet (navigator.share files) else download. No other PDF export exists yet — trip booklet still planned after the trip.
+  Tested in scratchpad sppdf.mjs (+ pdftoppm render).
