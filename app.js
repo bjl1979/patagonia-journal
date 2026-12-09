@@ -1,5 +1,5 @@
 // Field Journal — offline travel diary. Phase 1: capture. Phase 2 (later): book builder.
-const APP_VERSION = '2.5.0';
+const APP_VERSION = '2.5.1';
 const SPECIES = [
   'Puma', 'Guanaco', 'Andean Condor', "Darwin's Rhea (Ñandú)", 'Huemul', 'Culpeo Fox',
   'South American Grey Fox', 'Patagonian Hog-nosed Skunk', 'Pichi (Armadillo)', 'Magellanic Penguin',
@@ -603,9 +603,10 @@ function speciesModel(entries, media) {
   const dayKeys = [...days.keys()].sort().reverse();
   const byDay = dayKeys.map(k => ({ k, isNew: (s) => tally.get(s).firstDay === k,
     rows: [...days.get(k).entries()].filter(([s]) => okName(s) && (!spNew || (tally.get(s).firstDay === k && lifer(s))))
-      .sort((a, b) => b[1].n - a[1].n || a[0].localeCompare(b[0])).map(([s, x]) => ({ s, ...x, isNew: tally.get(s).firstDay === k })),
-    total: days.get(k).size, nNew: [...days.get(k).keys()].filter(s => tally.get(s).firstDay === k).length }));
-  return { idPhotos, seenIn, tally, list, byDay, dayKeys, q, filtered: !!q || spNew };
+      .sort((a, b) => b[1].n - a[1].n || a[0].localeCompare(b[0])).map(([s, x]) => ({ s, ...x, isNew: tally.get(s).firstDay === k && lifer(s) })),
+    total: days.get(k).size, nNew: [...days.get(k).keys()].filter(s => tally.get(s).firstDay === k && lifer(s)).length }));
+  const nNew = [...tally.keys()].filter(lifer).length;        // new to you on this trip (ignores search)
+  return { idPhotos, seenIn, tally, list, byDay, dayKeys, q, nNew, filtered: !!q || spNew };
 }
 
 const spDayName = (k) => { const l = dayLabel(k); const d = new Date(k + 'T12:00:00').toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' }); return l ? `${l} · ${d}` : d; };
@@ -615,10 +616,10 @@ function speciesText(M) {
   const trip = settings.tripName || 'Field Journal', note = spFilterNote(M);
   if (spMode === 'day') {
     const days = M.byDay.filter(d => d.rows.length).reverse();
-    return `${trip} — species by day${note ? ' (' + note + ')' : ''}\n\n` + days.map(d => `${spDayName(d.k)} — ${d.rows.length} species\n` +
+    return `${trip} — species by day · ${M.tally.size} species, ${M.nNew} new${note ? ' (' + note + ')' : ''}\n\n` + days.map(d => `${spDayName(d.k)} — ${d.rows.length} species\n` +
       [...d.rows].sort((a, b) => a.s.localeCompare(b.s)).map(r => `• ${r.s}${r.n > 1 ? ' ×' + r.n : ''}${r.isNew ? ' (new)' : ''}${r.places.size ? ' — ' + [...r.places].join(', ') : ''}`).join('\n')).join('\n\n');
   }
-  return `${trip} — ${M.list.length} species${note ? ' (' + note + ')' : ''}\n\n` + [...M.list].sort((a, b) => a.s.localeCompare(b.s))
+  return `${trip} — ${M.list.length} species${spNew ? '' : `, ${M.nNew} new`}${note ? ' (' + note + ')' : ''}\n\n` + [...M.list].sort((a, b) => a.s.localeCompare(b.s))
     .map((r, i) => `${i + 1}. ${r.s} — ${r.n} sighting${r.n > 1 ? 's' : ''}, first ${dayLabel(r.firstDay) || fmtDay(r.firstDay)}${r.first.place ? ' (' + r.first.place + ')' : ''}`).join('\n');
 }
 
@@ -644,13 +645,13 @@ function renderSpecies(entries, media = []) {
 
   const bar = `<div class="sp-bar">
     <div class="seg" role="group" aria-label="Species view"><button data-m="all"${spMode === 'all' ? ' class="on"' : ''}>All species</button><button data-m="day"${spMode === 'day' ? ' class="on"' : ''}>By day</button></div>
-    <div class="seg" role="group" aria-label="Which species"><button data-n="0"${!spNew ? ' class="on"' : ''}>All</button><button data-n="1"${spNew ? ' class="on"' : ''}>New only</button></div></div>
+    <div class="seg" role="group" aria-label="Which species"><button data-n="0"${!spNew ? ' class="on"' : ''}>All</button><button data-n="1"${spNew ? ' class="on"' : ''}>New only <span class="cnt">${M.nNew}</span></button></div></div>
     <div class="sp-actions"><button class="btn small" id="spCopy">⧉ Copy</button><button class="btn small" id="spPdf">⤓ PDF</button></div>`;
   let body;
   if (spMode === 'day') {
     const shown = M.byDay.filter(d => d.rows.length);
     const allOpen = M.dayKeys.every(k => spOpen.has(k));
-    body = (shown.length ? `<div class="sp-meta"><span class="muted">${spNew ? `New species, on the day first seen` : `${M.tally.size} species · ${M.dayKeys.length} day${M.dayKeys.length > 1 ? 's' : ''}`}</span>
+    body = (shown.length ? `<div class="sp-meta"><span class="muted">${spNew ? `<b class="nn">${M.nNew} new species</b>, each on the day first seen` : `${M.tally.size} species · <b class="nn">${M.nNew} new</b> · ${M.dayKeys.length} day${M.dayKeys.length > 1 ? 's' : ''}`}</span>
       ${M.q ? '' : `<button class="link small" id="spToggleAll">${allOpen ? 'Collapse all' : 'Expand all'}</button>`}</div>` : none) +
       shown.map(d => { const open = M.q || spOpen.has(d.k);
         return `<div class="sp-day${open ? ' open' : ''}" data-k="${d.k}">
@@ -662,7 +663,9 @@ function renderSpecies(entries, media = []) {
              <div class="d">${r.places.size ? U.esc([...r.places].join(', ')) : '&nbsp;'}</div></div><span class="sp-count">${r.n}</span></div>`).join('')}</div>` : ''}
         </div>`; }).join('');
   } else {
-    const head = M.filtered ? (M.list.length ? `${M.list.length} of ${M.tally.size} species${spNew ? ' · new (not seen on earlier trips)' : ''}` : '') : `${M.tally.size} species logged`;
+    const head = spNew && !M.q ? `<b class="nn">${M.nNew} new species</b> of ${M.tally.size} · not seen on earlier trips`
+      : M.filtered ? (M.list.length ? `${M.list.length} of ${M.tally.size} species${spNew ? ' · new only' : ''}` : '')
+      : `${M.tally.size} species logged · <b class="nn">${M.nNew} new</b>`;
     body = (M.list.length ? `<p class="muted">${head}</p>` : none) + M.list.map(r => {
       const td = tripDay(r.firstDay), ph = M.idPhotos[r.s] || [];
       return `<div class="sp-row" data-s="${U.esc(r.s)}">${thumb(r.s)}
@@ -727,7 +730,7 @@ async function speciesPdf(M, withPics) {
   doc.setFont('helvetica', 'normal'); doc.setFontSize(11); doc.setTextColor(90);
   const note = spFilterNote(M);
   const count = spMode === 'day' ? new Set(M.byDay.flatMap(d => d.rows.map(r => r.s))).size : M.list.length;
-  doc.text(clean(`${spMode === 'day' ? 'Species by day' : 'Species list'} · ${count} species${note ? ' · ' + note : ''}`), L, y); y += 5;
+  doc.text(clean(`${spMode === 'day' ? 'Species by day' : 'Species list'} · ${count} species${spNew ? '' : ` · ${M.nNew} new`}${note ? ' · ' + note : ''}`), L, y); y += 5;
   doc.setFontSize(9); doc.text(clean(`Made ${new Date().toLocaleDateString([], { day: 'numeric', month: 'long', year: 'numeric' })}`), L, y); y += 4;
   doc.setDrawColor(200); doc.line(L, y, R, y); y += 7; doc.setTextColor(20);
 

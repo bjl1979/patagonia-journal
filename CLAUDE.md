@@ -131,3 +131,5 @@ which is how two phones (iPhone + Android) are combined.
   at vendor/jspdf (lazy-loaded, in sw EXTRA); follows current view/filters; pictures = own ID photo else web picture (marked WEB + footnote); 22 mm square
   thumbs via canvas; share sheet (navigator.share files) else download. No other PDF export exists yet — trip booklet still planned after the trip.
   Tested in scratchpad sppdf.mjs (+ pdftoppm render).
+- 2026-12-09 (v2.5.1): new-species COUNT shown: badge on 'New only' button, summary line ('6 species logged · 5 new' / '5 new species of 6'),
+  By day meta, Copy header and PDF header. nNew = species in this trip not logged on earlier trips (ignores search). Per-day 'new' badge now uses the same rule.

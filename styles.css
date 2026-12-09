@@ -581,3 +581,6 @@ html.app-settings .tabs, html.app-settings #tripCard, html.app-settings #exportT
 .seen-row .x { font-family: Georgia, serif; font-style: italic; }
 .seen-row .go { grid-column: 2; grid-row: 1 / span 3; align-self: center; font-size: 24px; color: #8f9894; }
 .viewer-nophoto { padding: 4px 16px; color: #c9cfcc; }
+
+.seg .cnt { display: inline-block; min-width: 18px; padding: 0 5px; margin-left: 3px; border-radius: 999px; background: var(--accent); color: var(--accent-ink, #fff); font-size: 12px; font-weight: 700; line-height: 18px; text-align: center; }
+.nn { color: var(--accent); }
